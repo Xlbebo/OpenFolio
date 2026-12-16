@@ -1,0 +1,6 @@
+.DS_Store
+.private/
+__pycache__/
+*.pyc
+node_modules/
+test-results/

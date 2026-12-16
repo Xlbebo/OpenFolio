@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 228 62" color="white">
+        <g fill="currentColor" fill-rule="evenodd">
+          <path d="M0 61 24 2h21l24 59H49l-3.7-10.4H23.2L19.6 61Zm27.7-24H41L34.3 17.8Z"/>
+          <path d="M70 2h18.8v43.3h27.4V61H70zM99 2h55.5v15.4H136V61h-18V17.4H99z"/>
+          <path d="M139 61 163 2h21l24 59h-20l-3.7-10.4h-22.1L158.6 61Zm27.7-24H180l-6.7-19.2Z"/>
+          <path d="M206 17V6.2h5q4 0 4 3.5 0 2.3-2.2 3.2l2.5 4.1h-2.8l-2.2-3.8h-1.9V17Zm2.4-5.8h2.3q1.9 0 1.9-1.5t-1.9-1.5h-2.3Z"/>
+        </g>
+        <circle cx="210.5" cy="11.5" r="9.3" fill="none" stroke="currentColor" stroke-width="1.85"/>
+      </svg>

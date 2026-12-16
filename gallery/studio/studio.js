@@ -1,0 +1,303 @@
+'use strict';
+
+const $ = selector => document.querySelector(selector);
+const topbar = $('#top'), space = $('#workspace'), modal = $('#modal');
+const mobile = matchMedia('(max-width: 760px)');
+let english = localStorage.getItem('polka.studio.locale') === 'en';
+const t = (ru, en) => english ? en : ru;
+const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const paths = {
+  back:'M20 12H4m7-7-7 7 7 7', right:'m9 6 6 6-6 6', left:'m15 6-6 6 6 6', down:'m6 9 6 6 6-6',
+  plus:'M12 4v16M4 12h16', close:'M5 5l14 14m0-14L5 19', check:'m4 12 5 5L20 6',
+  external:'M6 18 18 6M6 6h12v12', upload:'M4 15v5h16v-5M12 15V3m-5 5 5-5 5 5',
+  photo:'M3 4h18v16H3z M3 16l5-5 5 5 3-3 5 5 M15 8.5a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
+  folder:'M2 5h8l2 2h10v13H2z', grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  edit:'M4 16 17 3l4 4L8 20l-5 1z M14 6l4 4', bin:'M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',
+  files:'M3 3h18v14H3z M6 21h12 M3 14l5-5 5 5 3-3 5 5 M15 7h1',
+  design:'M3 6h3m5 0h10M3 18h10m5 0h3 M6 6a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0 M13 18a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0',
+  notes:'M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-6 4V5a1 1 0 0 1 1-1Z M7 9h10m-10 4h6',
+  screen:'M2 4h20v13H2z M12 17v4m-5 0h10', phone:'M8 2h8q2 0 2 2v16q0 2-2 2H8q-2 0-2-2V4q0-2 2-2z M11 19h2',
+  link:'M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2m3 4a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',
+  copy:'M9 9h12v12H9z M5 15H3V3h12v2', movie:'M6 3l14 9-14 9Z',
+  reload:'M20 10a8.5 8.5 0 1 0-.8 7M20 4v6h-6', move:'M2 5h8l2 2h10v13H2z M8 13h8m-3-3 3 3-3 3',
+  swap:'M3 8h17l-4-4M21 16H4l4 4', mosaic:'M3 4h6v6H3z M13 4h8v6h-8z M3 14h9v6H3z M16 14h5v6h-5z'
+};
+const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[name]}"/></svg>`;
+const attrs = label => `title="${esc(label)}" aria-label="${esc(label)}"`;
+const ib = (action, symbol, label, extra='') => `<button type="button" class="icon" data-act="${action}" ${attrs(label)} ${extra}>${icon(symbol)}</button>`;
+const brand = () => `<a class="brand" href="#" ${attrs(t('Все проекты','All projects'))}><img src="/studio/mark.svg" alt="">Polka</a>`;
+const date = (seconds, time=false) => new Date(seconds*1000).toLocaleString(t('ru-RU','en-GB'),{
+  day:'numeric', month:'short',year:'numeric',...(time?{hour:'2-digit',minute:'2-digit'}:{})
+});
+const endpoint = () => '/api/projects/'+draft.id;
+const previewURL = () => '/preview/'+draft.id+'/';
+let draft, tab, busy=false, device=mobile.matches?'phone':'screen', toastTimer, revision=0, saved=0, pending, saveTimer, errorCode, navigation=0;
+function notify(text) {
+  const toast=$('#toast');
+  toast.textContent=text;
+  toast.hidden=false;
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>toast.hidden=true,4200);
+}
+function message(code) {
+  return ({
+    conflict:t('Проект изменён в другой вкладке. Перезагрузите страницу, чтобы увидеть последнюю версию.','Changed in another tab. Reload to see the latest version.'),
+    format:t('Не удалось прочитать файл. Проверьте формат.','Cannot read the file. Check its format.'),
+    ffmpeg:t('Для приёма видео установите FFmpeg с ffprobe.','Install FFmpeg with ffprobe to upload videos.'),
+    size:t('Проверьте размер файла. Лимит для логотипа составляет 16 МБ, для остальных файлов 64 ГБ.','Size limit is 16 MB for logos and 64 GB for other files.'),
+    pixels:t('Предел для снимка составляет 80 Мп.','Image exceeds 80 MP.'),
+    url:t('Проверьте адрес сайта в разделе «Автор».','Check the website in the Author section.'),
+    empty:t('Сначала добавьте фото или видео.','Add photos or videos first.'),
+    disk:t('Проверьте свободное место и доступ к диску.','Check storage space and permissions.'),
+    not_found:t('Проект не найден.','Project not found.'),
+    invalid:t('Проверьте заполненные поля.','Check the form fields.')
+  })[code] || t('Нет связи с сервером. Повторите попытку.','Connection failed. Please try again.');
+}
+const report = error => notify(message(error.message));
+async function api(url, method='GET', value) {
+  const init={method,cache:'no-store'};
+  if (value) {
+    init.headers={'Content-Type':'application/json'};
+    init.body=JSON.stringify(value);
+  }
+  const response=await fetch(url,init);
+  const data=await response.json();
+  if (!response.ok) throw Error(data.error);
+  return data;
+}
+function status() {
+  const state=$('#state'), publish=$('#publish');
+  if (!draft || !state) return;
+  const changing=revision!==saved;
+  const label=errorCode?t('Не сохранено','Unsaved'):changing?t('Сохраняю…','Saving…'):t('Сохранено','Saved');
+  state.innerHTML=(errorCode?icon('reload'):changing?'':icon('check'))+`<span>${label}</span>`;
+  state.title=errorCode?message(errorCode):label;
+  state.classList.toggle('error',!!errorCode);
+  state.disabled=!errorCode;
+  const updated=draft.link && draft.liveVersion===draft.version && !changing;
+  publish.innerHTML= updated ? icon('link')+t('Ссылка','Share') : draft.link?t('Обновить','Update'):t('Опубликовать','Publish');
+  publish.disabled=busy;
+  $('#live').hidden=!draft.link || updated;
+}
+function changed() {
+  revision++;
+  errorCode=null;
+  status();
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>flush().catch(report),440);
+}
+async function flush() {
+  clearTimeout(saveTimer);
+  if (pending) await pending;
+  if (saved===revision || !draft) return;
+  const run=async()=>{
+    while (saved!==revision) {
+      const current=revision;
+      const {name,version,items,folders,style}=draft;
+      const meta=await api(endpoint(),'PUT',{name,version,items,folders,style});
+      Object.assign(draft,meta);
+      saved=current;
+      errorCode=null;
+      status();
+    }
+  };
+  pending=run();
+  try { await pending; }
+  catch(e) { errorCode=e.message; status(); throw e; }
+  finally { pending=null; }
+}
+
+function dialog(title,content,submit,wide=false) {
+  modal.classList.toggle('wide',wide);
+  modal.innerHTML=`<form><div class="dialog-head"><h2 id="modal-title">${esc(title)}</h2>${ib('close','close',t('Закрыть','Close'))}</div>${content}</form>`;
+  modal.querySelector('form').onsubmit=async e=>{
+    e.preventDefault();
+    if (!submit) return;
+    const button=modal.querySelector('[type=submit]');
+    if (button.disabled) return;
+    button.disabled=true;
+    try {
+      if (await submit()!==false) modal.close();
+    } catch (error) {
+      const msg=modal.querySelector('.inline-error') || document.createElement('p');
+      msg.className='inline-error';
+      msg.textContent=message(error.message);
+      e.target.append(msg);
+    } finally { button.disabled=false; }
+  };
+  if (!modal.open) modal.showModal();
+}
+const submitRow = label => `<div class="dialog-foot"><button type="button" data-act="close">${t('Отмена','Cancel')}</button><button type="submit" class="primary">${label}</button></div>`;
+function askName(label,initial,action,submit,max=80) {
+  dialog(label,`<input id="name" required autocomplete="off" maxlength="${max}" aria-label="${esc(label)}" value="${esc(initial)}" autofocus>${submitRow(action)}`,()=>{
+    const field=$('#name');
+    if (!field.value.trim()) {field.focus();return false;}
+    return submit(field.value.trim());
+  });
+  $('#name').select();
+}
+function renderHeader() {
+  document.documentElement.lang=t('ru','en');
+  document.title=(draft?draft.name:t('Проекты','Projects'))+' — Polka';
+  const lang=`<button class="locale" data-act="locale" ${attrs(t('Switch to English','Переключить на русский'))}>${t('EN','RU')}</button>`;
+  topbar.className=draft?'editor-header':'home-header';
+  if (!draft) {
+    topbar.innerHTML=brand()+lang;
+    return;
+  }
+  const tabs=[['files',t('Материалы','Media')],['design',t('Оформление','Design')],['notes',t('Комментарии','Comments')]];
+  topbar.innerHTML=`<div class="trail">${brand()}<a class="back icon" href="#" ${attrs(t('Проекты','Projects'))}>${icon('back')}</a>
+    <button id="title" data-act="rename"><span>${esc(draft.name)}</span>${icon('edit')}</button></div>
+    <nav>${tabs.map(([id,text])=>`<button data-tab="${id}" aria-pressed="${tab===id}">${icon(id)}${text}</button>`).join('')}</nav>
+    <div class="head-actions"><button id="state" data-act="retry"></button>${lang}
+      ${ib('access','link',t('Ссылка на галерею','Gallery link'),'id="live" hidden')}
+      <button id="publish" class="primary" data-act="access"></button></div>`;
+  status();
+}
+async function home(ticket) {
+  const projects=await api('/api/projects');
+  if (ticket!==navigation) return;
+  const card=p=>{
+    const label=!p.link?t('Черновик','Draft'):p.liveVersion===p.version?t('Опубликован','Published'):t('Есть изменения','Unpublished changes');
+    return `<a class="card" href="#${p.id}">
+      <div class="card-picture">${p.thumb?`<img src="${p.thumb}" loading="lazy" alt="">`:icon('photo')}
+        <span class="badge">${label}</span></div>
+      <div class="card-name"><h2>${esc(p.name)}</h2>${icon('external')}</div>
+      <div class="card-info"><span>${p.count} ${t('файл'+(p.count%10===1 && p.count%100!==11?'':p.count%10>=2 && p.count%10<=4 && ![12,13,14].includes(p.count%100)?'а':'ов'),p.count===1?'file':'files')}</span><span>${date(p.modified)}</span></div></a>`;
+  };
+  space.className='home';
+  space.innerHTML=`<section class="library"><div class="library-title"><h1>${t('Проекты','Projects')} <sup>${projects.length}</sup></h1>
+    <button class="primary" data-act="create">${icon('plus')}${t('Новый проект','New project')}</button></div>
+    <div class="cards">${projects.map(card).join('')}</div></section>`;
+}
+
+async function route() {
+  const ticket=++navigation;
+  if (busy) {
+    history.replaceState(null,'','#'+draft.id);
+    notify(t('Дождитесь окончания загрузки.','Please wait for the upload to finish.'));
+    return;
+  }
+  try {await flush();}
+  catch(e) {history.replaceState(null,'','#'+draft.id);report(e);return;}
+  if (ticket!==navigation) return;
+  modal.close();
+  const id=location.hash.slice(1);
+  try {
+    const next=id?await api('/api/projects/'+encodeURIComponent(id)):null;
+    if (ticket!==navigation) return;
+    draft=next;
+    revision=saved=0;
+    errorCode=null;
+    resetFiles();
+    previewObserver.disconnect();
+    tab=draft?.items.length?'design':'files';
+    renderHeader();
+    if (draft) renderTab();
+    else await home(ticket);
+  } catch(e) {
+    report(e);
+    if (id) {history.replaceState(null,'',location.pathname);route();}
+  }
+}
+function renderTab() {
+  previewObserver.disconnect();
+  space.className=tab;
+  space.replaceChildren();
+  if (tab==='design') renderDesign();
+  if (tab==='files') renderFiles();
+  if (tab==='notes') renderComments();
+}
+async function switchTab(next) {
+  if (busy || next===tab) return;
+  await flush();
+  tab=next;
+  renderHeader();
+  renderTab();
+}
+async function renderComments() {
+  const key=draft.id;
+  space.innerHTML=`<section class="inbox"><div class="row-title"><h1>${t('Комментарии','Comments')}</h1>${ib('refresh','reload',t('Обновить','Refresh'))}</div><div id="feedback"></div></section>`;
+  try {
+    const comments=await api(endpoint()+'/comments');
+    if (draft?.id!==key || tab!=='notes') return;
+    $('#feedback').innerHTML=comments.length?comments.map(({photo,time,text})=>`<article>
+      <a target="_blank" rel="noopener" href="${photo.large}"><img src="${photo.src}" alt="${esc(photo.file)}"></a>
+      <div><h3>${esc(photo.file)}</h3><time>${date(time,true)}</time><p>${esc(text)}</p></div></article>`).join(''):
+      `<p class="muted">${t('Здесь появятся комментарии к кадрам из опубликованной галереи.','Comments on photos in your published gallery will appear here.')}</p>`;
+  } catch(e) {report(e);}
+}
+async function access() {
+  await flush();
+  const live=!!draft.link, edited=draft.version!==draft.liveVersion;
+  const link=live?location.origin+draft.link:'';
+  const text=!live?t('После публикации вы получите ссылку на эту версию галереи.','Publishing creates a link to this version of your gallery.'):
+    edited?t('У клиента пока предыдущая версия. При обновлении ссылка останется прежней.','Clients still see the previous version. Updating keeps the same link.'):
+    t('По этой ссылке открывается опубликованная версия.','This link opens the published gallery.');
+  dialog(t('Ссылка на галерею','Gallery link'),`<p>${text}</p>
+    ${live?`<div class="share"><input id="address" readonly aria-label="URL" value="${esc(link)}">${ib('copy','copy',t('Скопировать','Copy'))}
+    <a class="icon" target="_blank" rel="noopener" href="${draft.link}" ${attrs(t('Открыть','Open'))}>${icon('external')}</a></div>`:''}
+    <p class="notice">${t('Сейчас сервер работает только на этом компьютере. Ссылка не откроется на другом устройстве.','The server is local. This link will only work on this computer.')}</p>
+    <div class="dialog-foot">${live?`<button type="button" class="danger" data-act="unpublish">${t('Снять с публикации','Unpublish')}</button>`:''}
+      ${edited?`<button type="submit" class="primary" ${draft.items.length?'':'disabled'}>${live?t('Обновить','Update'):t('Опубликовать','Publish')}</button>`:''}</div>
+    ${draft.items.length?'':`<p>${message('empty')}</p>`}`,async()=>{
+      await setPublished(true);
+      await access();
+      return false;
+    });
+}
+async function setPublished(live) {
+  const meta=await api(endpoint()+(live?'/publish':'/unpublish'),'POST',{version:draft.version});
+  Object.assign(draft,meta);
+  status();
+}
+const actions={
+  close:()=>modal.close(),
+  create:()=>askName(t('Название проекта','Project name'),'',t('Создать','Create'),async name=>{
+    const project=await api('/api/projects','POST',{name});
+    location.hash=project.id;
+  },100),
+  rename:()=>askName(t('Название проекта','Project name'),draft.name,t('Сохранить','Save'),name=>{
+    draft.name=name;
+    changed();
+    renderHeader();
+    if (tab==='design') sendStyle();
+  },100),
+  locale:async()=>{
+    if (busy) return;
+    await flush();
+    english=!english;
+    localStorage.setItem('polka.studio.locale',t('ru','en'));
+    renderHeader();
+    if (draft) renderTab(); else await home(navigation);
+  },
+  retry:()=>flush(),
+  refresh:()=>renderComments(),
+  access,
+  unpublish:()=>dialog(t('Отключить ссылку?','Disable link?'),`<p>${t('Старая ссылка перестанет работать. При следующей публикации появится новая.','The current link will stop working. Publishing again creates a new one.')}</p>${submitRow(t('Отключить','Disable'))}`,()=>setPublished(false)),
+  copy:async()=>{
+    $('#address').select();
+    try {await navigator.clipboard.writeText($('#address').value);}
+    catch {if (!document.execCommand('copy')) return;}
+    $('[data-act=copy]').innerHTML=icon('check');
+  }
+};
+document.addEventListener('click',async e=>{
+  const target=e.target.closest('button,a');
+  if (!target || target.disabled) return;
+  try {
+    if (target.dataset.tab) await switchTab(target.dataset.tab);
+    else if (target.dataset.act) await actions[target.dataset.act](target,e);
+  } catch(error) {report(error);}
+});
+modal.addEventListener('click',e=>{
+  if (e.target===modal) modal.close();
+});
+window.addEventListener('hashchange',route);
+window.addEventListener('DOMContentLoaded',route);
+window.addEventListener('beforeunload',event=>{
+  if (busy || revision!==saved) { event.preventDefault(); event.returnValue=true; }
+});
+document.addEventListener('visibilitychange',()=>{
+  if (document.hidden) flush().catch(report);
+});

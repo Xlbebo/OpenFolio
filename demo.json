@@ -1,0 +1,189 @@
+{
+  "id": "alta-winter-26",
+  "title": [
+    "Зимняя кампания 2026",
+    "Winter campaign 2026"
+  ],
+  "author": null,
+  "folders": [
+    {
+      "id": "Ascent",
+      "name": [
+        "Подъём",
+        "Ascent"
+      ]
+    },
+    {
+      "id": "Freeride",
+      "name": [
+        "Спуск",
+        "Freeride"
+      ]
+    },
+    {
+      "id": "Peaks",
+      "name": [
+        "Пейзажи",
+        "Landscapes"
+      ]
+    }
+  ],
+  "photos": [
+    {
+      "id": 241,
+      "folder": "Ascent",
+      "width": 1400,
+      "height": 2103,
+      "focus": 50,
+      "file": "ALTA_0241.jpg",
+      "src": "media/Ascent/ALTA_0241.jpg",
+      "alt": [
+        "Альпинист на заснеженном гребне",
+        "Climber on a snowy ridge"
+      ]
+    },
+    {
+      "id": 248,
+      "folder": "Ascent",
+      "width": 1400,
+      "height": 933,
+      "focus": 57,
+      "file": "ALTA_0248.jpg",
+      "src": "media/Ascent/ALTA_0248.jpg",
+      "alt": [
+        "Связка альпинистов на леднике",
+        "Climbers on a glacier"
+      ]
+    },
+    {
+      "id": 305,
+      "folder": "Freeride",
+      "width": 1400,
+      "height": 2100,
+      "focus": 57,
+      "file": "ALTA_0305.jpg",
+      "src": "media/Freeride/ALTA_0305.jpg",
+      "alt": [
+        "Лыжник в красной куртке в глубоком снегу",
+        "Skier in red in deep snow"
+      ]
+    },
+    {
+      "id": 318,
+      "folder": "Peaks",
+      "width": 1400,
+      "height": 875,
+      "focus": 50,
+      "file": "ALTA_0318.jpg",
+      "src": "media/Peaks/ALTA_0318.jpg",
+      "alt": [
+        "Горные пики в тумане",
+        "Peaks in the mist"
+      ]
+    },
+    {
+      "id": 324,
+      "folder": "Freeride",
+      "width": 1400,
+      "height": 933,
+      "focus": 48,
+      "file": "ALTA_0324.jpg",
+      "src": "media/Freeride/ALTA_0324.jpg",
+      "alt": [
+        "Спуск на фоне скал",
+        "Ski descent below the cliffs"
+      ]
+    },
+    {
+      "id": 336,
+      "folder": "Ascent",
+      "width": 1400,
+      "height": 2184,
+      "focus": 45,
+      "file": "ALTA_0336.jpg",
+      "src": "media/Ascent/ALTA_0336.jpg",
+      "alt": [
+        "Подъём на скальный гребень",
+        "Climbing a rocky ridge"
+      ]
+    },
+    {
+      "id": 353,
+      "folder": "Freeride",
+      "width": 1400,
+      "height": 933,
+      "focus": 57,
+      "file": "ALTA_0353.jpg",
+      "src": "media/Freeride/ALTA_0353.jpg",
+      "alt": [
+        "Лыжник под тёмными тучами",
+        "Skier under dark clouds"
+      ]
+    },
+    {
+      "id": 367,
+      "folder": "Peaks",
+      "width": 1400,
+      "height": 2100,
+      "focus": 46,
+      "file": "ALTA_0367.jpg",
+      "src": "media/Peaks/ALTA_0367.jpg",
+      "alt": [
+        "Свет на леднике",
+        "Light on a glacier"
+      ]
+    },
+    {
+      "id": 381,
+      "folder": "Ascent",
+      "width": 1400,
+      "height": 2100,
+      "focus": 55,
+      "file": "ALTA_0381.jpg",
+      "src": "media/Ascent/ALTA_0381.jpg",
+      "alt": [
+        "Переход через зимний лес",
+        "Crossing a snowy forest"
+      ]
+    },
+    {
+      "id": 392,
+      "folder": "Peaks",
+      "width": 1400,
+      "height": 933,
+      "focus": 52,
+      "file": "ALTA_0392.jpg",
+      "src": "media/Peaks/ALTA_0392.jpg",
+      "alt": [
+        "Рассвет у Маттерхорна",
+        "Dawn at the Matterhorn"
+      ]
+    },
+    {
+      "id": 405,
+      "folder": "Freeride",
+      "width": 1400,
+      "height": 1750,
+      "focus": 50,
+      "file": "ALTA_0405.jpg",
+      "src": "media/Freeride/ALTA_0405.jpg",
+      "alt": [
+        "Следы лыж на снегу",
+        "Ski tracks in snow"
+      ]
+    },
+    {
+      "id": 436,
+      "folder": "Peaks",
+      "width": 1400,
+      "height": 933,
+      "focus": 52,
+      "file": "ALTA_0436.jpg",
+      "src": "media/Peaks/ALTA_0436.jpg",
+      "alt": [
+        "Заснеженный склон в облаках",
+        "Snowy mountainside through clouds"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "polka-panorama",
+  "private": true,
+  "scripts": {
+    "start": "python3 server.py",
+    "test": "python3 -m unittest discover -s tests && node tests/gallery.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.60.0"
+  }
+}
