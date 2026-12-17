@@ -1,6 +1,5 @@
 const {chromium, webkit} = require('playwright');
-const {spawn} = require('node:child_process');
-const {once} = require('node:events');
+const runServer = require('./app.cjs');
 const assert = require('node:assert/strict');
 
 async function gallery(browser, origin, width, height, flat, english = false) {
@@ -19,7 +18,7 @@ async function gallery(browser, origin, width, height, flat, english = false) {
   assert.ok(await visible('#bar'));
   assert.equal(await visible('#folders'), !flat);
   assert.equal(await control('#shareButton,#selection,#options').count(),0);
-  assert.equal(await control('#dock button').count(),2);
+  assert.equal(await control('#dock .gallery-actions button').count(),2);
   const allText = english ? 'Download all' : 'Скачать все';
   const chosenText = english ? 'Download selected' : 'Скачать выбранные';
   const checkLabel = async text => {
@@ -66,10 +65,9 @@ async function gallery(browser, origin, width, height, flat, english = false) {
     return a.width>0 && a.height>0 && Math.abs(a.width-b.width)<1 && Math.abs(a.height-b.height)<1 && getComputedStyle(image).objectFit==='cover';
   }));
   assert.ok(await covers());
-  const switchLayout = width<=700 ? '#layout' : '[data-layout=tiles]';
-  await click(switchLayout);
-  assert.ok(await covers());
-  await click(width<=700 ? '#layout' : '[data-layout=mosaic]');
+  assert.equal(await control('#layout,#modes,[data-layout]').count(),0);
+  assert.equal(await control('#photos').getAttribute('data-grid'),'mosaic');
+  await page.evaluate(()=>window.galleryTools=document.getElementById('toolbox'));
   await page.evaluate(()=>window.scrollTo(0,0));
   if (!flat) {
     await click('#folders button:nth-child(2)');
@@ -77,7 +75,16 @@ async function gallery(browser, origin, width, height, flat, english = false) {
     assert.ok(await covers());
     await click('#folders button:first-child');
   }
+  const monochrome=selector=>page.waitForFunction(sel=>{
+    const button=document.querySelector(sel);
+    const style=getComputedStyle(button.querySelector('svg'));
+    const color=getComputedStyle(button).color;
+    return style.fill===color && style.color===color && !/^rgb\(2\d\d, [0-9]{1,2},/.test(color);
+  },selector);
   await click('.like');
+  await monochrome('.like');
+  await monochrome('#actions .favorites');
+  await monochrome('#toolbox .favorites');
   await checkLabel(chosenText);
   if (!flat) {
     await click('#folders button:nth-child(3)');
@@ -86,6 +93,7 @@ async function gallery(browser, origin, width, height, flat, english = false) {
   }
   await click('.frame:nth-child(2) .open');
   assert.ok(await visible('#viewer'));
+  assert.ok(await page.evaluate(()=>document.querySelector('#viewerDock #toolbox')===window.galleryTools));
   const current = await box('#photoStage img');
   await click('#comment');
   assert.ok(await visible('#editor'));
@@ -114,9 +122,11 @@ async function gallery(browser, origin, width, height, flat, english = false) {
   await control('#editor').waitFor({state:'hidden'});
   await click('#nextPhoto');
   await click('#favoritePhoto');
+  await monochrome('#favoritePhoto');
   await click('#previous');
   await page.keyboard.press('Escape');
   assert.ok(!await visible('#viewer'));
+  assert.ok(await page.evaluate(()=>document.querySelector('#dock #toolbox')===window.galleryTools));
   await page.reload();
   await control('.frame').first().waitFor();
   assert.equal(await control('#actions .count').innerText(),'2');
@@ -126,6 +136,8 @@ async function gallery(browser, origin, width, height, flat, english = false) {
   await click('#dock .favorites');
   await control('#dock').waitFor({state:'hidden'});
   assert.equal(await control('.frame').count(),2);
+  assert.equal(await control('#favorites').getAttribute('aria-pressed'),'true');
+  assert.ok(await visible('#actions .clear-filter'));
   assert.ok(await covers());
   const expanded=await box('#actions');
   assert.ok(expanded.x>=0 && expanded.x+expanded.width<=width);
@@ -143,26 +155,17 @@ async function gallery(browser, origin, width, height, flat, english = false) {
 }
 
 async function test(){
-  const server=spawn('python3',['-u','-c',[
-    'import tempfile, server',
-    'from pathlib import Path',
-    'server.Handler.log_message = lambda *args: None',
-    'with tempfile.TemporaryDirectory() as d, server.serve(0,Path(d)) as s:',
-    ' print(s.server_port)',
-    ' try: s.serve_forever()',
-    ' except KeyboardInterrupt: pass'
-  ].join('\n')], {stdio:['ignore','pipe','inherit']});
+  const server=await runServer();
+  const {origin}=server;
   let browser;
   try {
-    const [port]=await once(server.stdout,'data');
-    const origin='http://127.0.0.1:'+port.toString().trim();
     browser = await (process.env.WEBKIT ? webkit : chromium).launch();
     for (const settings of [[1440,940,false],[1280,720,true],[820,970,false,true],[390,844,false],[375,780,true],[320,640,true,true]]) {
       await gallery(browser,origin,...settings);
     }
   } finally {
     await browser?.close();
-    server.kill('SIGINT');
+    await server.stop();
   }
 }
 test().catch(error=>{console.error(error);process.exitCode=1;});

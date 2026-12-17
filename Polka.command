@@ -1,4 +1,12 @@
 #!/bin/zsh
 set -eu
 cd -- "${0:A:h}"
-exec python3 server.py --open
+export PATH="${PWD}/.tools/go/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
+if command -v go >/dev/null 2>&1; then
+  mkdir -p bin
+  go build -o bin/polka .
+elif [[ ! -x bin/polka ]]; then
+  echo "Для сборки Polka нужен Go 1.25 или новее."
+  exit 1
+fi
+exec ./bin/polka -open

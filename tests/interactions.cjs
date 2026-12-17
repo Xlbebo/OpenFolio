@@ -1,0 +1,110 @@
+const {chromium,webkit}=require('playwright');
+const assert=require('node:assert/strict');
+const runServer=require('./app.cjs');
+
+async function test(){
+  const server=await runServer();
+  const {origin}=server;
+  let browser;
+  try {
+    browser=await (process.env.WEBKIT?webkit:chromium).launch();
+    const page=await browser.newPage({viewport:{width:1366,height:850}});
+    await server.signIn(page);
+    const errors=[];
+    page.setDefaultTimeout(5000);
+    page.on('pageerror',e=>errors.push(e.message));
+    const q=s=>page.locator(s).first();
+    const click=s=>q(s).click();
+    const pos=async s=>{const r=await q(s).boundingBox();return [r.x+r.width/2,r.y+r.height/2];};
+    const drag=async (from,to)=>{
+      const xy=await pos(to);
+      await page.mouse.move(...await pos(from));
+      await page.mouse.down();
+      await page.mouse.move(...xy,{steps:8});
+    };
+    const ids=()=>page.locator('[data-media]').evaluateAll(nodes=>nodes.map(n=>n.dataset.media));
+    const data=async()=>await (await page.request.get(origin+'/api/projects/alta')).json();
+    await page.goto(origin+'/studio/#alta');
+    const frame=page.frameLocator('#preview');
+    await frame.locator('.logo').waitFor();
+    await click('[data-act=rotate]');
+    await frame.locator('.logo[style*="90deg"]').waitFor();
+    assert.equal(await q('#range-rotation').inputValue(),'90');
+    await click('[data-key=rotation]');
+    assert.equal(await q('#range-rotation').inputValue(),'0');
+    for (const [k,v] of Object.entries({focus:55,shade:36,scale:100,gap:6,columns:4})) {
+      await q('#range-'+k).press('End');
+      await click('[data-key='+k+']');
+      assert.equal(Number(await q('#range-'+k).inputValue()),v);
+    }
+    await click('[data-tab=files]');
+    const before=await ids();
+    await click('[data-media="241"]');
+    await click('[data-media="305"]');
+    await drag('[data-media="241"]','[data-media="318"]');
+    assert.equal(await page.locator('.lifted').count(),2);
+    assert.ok(await q('[data-media="248"]').evaluate(node=>node.style.translate && node.style.translate!=='0px'));
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    assert.deepEqual(await ids(),before);
+    await drag('[data-media="241"]','[data-media="318"]');
+    await page.mouse.up();
+    assert.deepEqual((await ids()).slice(0,5),['248','318','324','241','305']);
+    await drag('[data-media="305"]','[data-folder=Peaks]');
+    assert.ok(await q('[data-folder=Peaks].drop-target').isVisible());
+    await page.mouse.up();
+    assert.equal(await q('[data-folder=Peaks] small').textContent(),'6');
+    await click('[data-folder=Peaks]');
+    await click('[data-media="241"]');
+    await click('[data-media="305"]');
+    await drag('[data-media="241"]','[data-act=new-folder]');
+    await page.mouse.move(...await pos('[data-drop-new]'));
+    await page.mouse.up();
+    await page.fill('#name','Group');
+    await click('#modal button[type=submit]');
+    await page.getByText('Group',{exact:true}).waitFor();
+    await click('[data-tab=design]');
+    const result=await data();
+    const group=result.folders.find(f=>f.name==='Group');
+    assert.deepEqual(result.items.filter(i=>i.folder===group.id).map(i=>i.id),['241','305']);
+    await click('.brand');
+    await click('[data-act=create]');
+    await page.fill('#name','Blank');
+    await click('#modal button[type=submit]');
+    await page.waitForSelector('#dropzone');
+    await click('[data-tab=design]');
+    const upload=async(slot,file)=>{
+      const chooser=page.waitForEvent('filechooser');
+      await frame.locator('[data-slot='+slot+']').click();
+      await (await chooser).setFiles(file);
+    };
+    await upload('logo','gallery/assets/cover.webp');
+    await frame.locator('.logo').waitFor();
+    await upload('cover','gallery/media/Ascent/ALTA_0241.jpg');
+    await frame.locator('img.cover').waitFor();
+    await upload('media','gallery/media/Ascent/ALTA_0248.jpg');
+    await frame.locator('.frame').waitFor();
+    await click('[data-act=no-cover]');
+    await frame.locator('[data-slot=cover]').waitFor();
+    await click('[data-tab=stats]');
+    await page.waitForSelector('[data-metric=views]');
+    assert.equal(await q('[data-metric=views] strong').textContent(),'0');
+    await click('[data-metric=archives]');
+    assert.equal(await q('[data-metric=archives]').getAttribute('aria-pressed'),'true');
+    await page.goto(origin+'/');
+    await page.evaluate(()=>{window.sharedTool=document.querySelector('#toolbox');scrollTo(0,document.body.scrollHeight);});
+    await page.waitForSelector('#dock.shown');
+    await page.locator('.open').last().click();
+    assert.ok(await page.evaluate(()=>document.querySelector('#viewerDock #toolbox')===window.sharedTool));
+    await page.waitForSelector('#toolbox .outgoing',{state:'detached'});
+    await click('#exit');
+    await page.waitForSelector('#toolbox .outgoing',{state:'detached'});
+    assert.ok(await page.evaluate(()=>document.querySelector('#dock.shown #toolbox')===window.sharedTool));
+    assert.deepEqual(errors,[]);
+    console.log('Passed group sorting, cancellation, folder targets, slider resets, rotation, empty slots, shared toolbar and stats.');
+  } finally {
+    await browser?.close();
+    await server.stop();
+  }
+}
+test().catch(error=>{console.error(error);process.exitCode=1;});

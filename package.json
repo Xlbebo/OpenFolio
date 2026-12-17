@@ -2,8 +2,10 @@
   "name": "polka-panorama",
   "private": true,
   "scripts": {
-    "start": "python3 server.py",
-    "test": "python3 -m unittest discover -s tests && node tests/gallery.cjs"
+    "build": "mkdir -p bin && PATH=\"$PWD/.tools/go/bin:$PATH\" go build -o bin/polka .",
+    "start": "npm run build && ./bin/polka",
+    "test": "PATH=\"$PWD/.tools/go/bin:$PATH\" go test ./... && npm run build && node tests/gallery.cjs && node tests/studio.cjs && node tests/interactions.cjs && node tests/accounts.cjs && node tests/access.cjs",
+    "test:batch": "npm run build && node tests/batch.cjs"
   },
   "devDependencies": {
     "playwright": "1.60.0"

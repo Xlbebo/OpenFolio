@@ -13,7 +13,6 @@
   const local = pair => pair[english ? 1 : 0];
   const folders = query.get('folders') === '0' ? [] : project.folders ?? [];
   const photos = project.photos;
-  const narrow = matchMedia('(max-width: 700px)');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const viewer = byId('viewer');
   const grid = byId('photos');
@@ -22,7 +21,10 @@
   const note = byId('note');
   const actions = byId('actions');
   const dock = byId('dock');
-  const floating = dock.querySelector('.tools');
+  const toolbox = byId('toolbox');
+  const floating = toolbox.querySelector('.gallery-actions');
+  const photoActions = toolbox.querySelector('.photo-actions');
+  const viewerDock = byId('viewerDock');
   for (const button of actions.children) {
     const copy = button.cloneNode(true);
     copy.removeAttribute('id');
@@ -41,7 +43,7 @@
   const visible = () => onlyLikes ? selected() : folderPhotos(folder);
   const buttons = new Map();
   const tiles = new Map();
-  let folder = '', onlyLikes = false, layout = 'mosaic', sequence = [], cursor = 0;
+  let folder = '', onlyLikes = false, sequence = [], cursor = 0;
   let previousLocation, lastWidth, selectedOnOpen, saved = {};
   try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch {}
   const likes = new Set(photos.filter(p => saved.likes?.includes(p.id)).map(p => p.id));
@@ -54,15 +56,11 @@
     const text = saved.notes?.[photo.id];
     if (typeof text === 'string') notes.set(photo.id, text.slice(0,1000));
   }
-  const preferred = project.style?.layout || 'mosaic';
-  if (!project.preview && (!project.style || saved.preferred === preferred)) {
-    layout = saved.layout || preferred;
-  } else layout = preferred;
-  window.addEventListener('polka.layout',()=>{layout=project.style.layout;draw()});
+  window.addEventListener('polka.layout',()=>draw());
 
   function persist() {
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ likes:[...likes], notes:Object.fromEntries(notes), comments:Object.fromEntries(comments), layout, preferred }));
+      localStorage.setItem(storageKey, JSON.stringify({ likes:[...likes], notes:Object.fromEntries(notes), comments:Object.fromEntries(comments) }));
       return true;
     } catch { return false; }
   }
@@ -86,13 +84,12 @@
     if (!project.style) document.title = document.querySelector('.logo').alt + ' — ' + local(project.title);
     if (project.author && /^https?:\/\//i.test(project.author.url)) {
       const credit = byId('credit');
-      credit.textContent = project.author.name + ' ↗';
+      credit.textContent = project.author.name;
       credit.href = project.author.url;
       credit.hidden = false;
     }
     byId('folders').setAttribute('aria-label',t('Папки проекта','Project folders'));
     byId('dock').setAttribute('aria-label',t('Действия с фотографиями','Photo actions'));
-    byId('modes').setAttribute('aria-label',t('Вид галереи','Gallery layout'));
     byId('empty').querySelector('h2').textContent = t('В избранном пока нет кадров','No favorites yet');
     byId('back').textContent = t('К фотографиям','Back to photos');
     nameAction('comment', t('Комментарий','Comment'));
@@ -102,7 +99,7 @@
     nameAction('saveFile', t('Скачать фотографию','Download photo'));
     editor.querySelector('label').textContent = t('Комментарий фотографу','Note for the photographer');
     note.placeholder = t('Что важно учесть?','What should the photographer know?');
-    actions.querySelector('.favorites-name').textContent = t('Избранное','Favorites');
+    for (const {root} of actionSets) root.querySelector('.favorites-name').textContent = t('Избранное','Favorites');
     if (folders.length) {
       byId('folders').hidden = false;
       for (const f of [{id:'', name:['Все','All']}, ...folders]) {
@@ -119,11 +116,7 @@
         byId('folders').append(tab);
       }
     }
-    for (const control of document.querySelectorAll('[data-layout]')) {
-      label(control, control.dataset.layout === 'tiles' ? t('Ровная сетка','Even grid') : t('Мозаика','Mosaic'));
-      control.onclick = () => changeLayout(control.dataset.layout);
-    }
-    byId('layout').onclick = () => changeLayout(layout === 'mosaic' ? 'tiles' : 'mosaic');
+
   }
 
   function paintHeart(control, photo) {
@@ -161,6 +154,7 @@
     }
     updateDownload(set);
     favorites.setAttribute('aria-pressed',String(onlyLikes));
+    favorites.classList.toggle('has-likes',likes.size>0);
     label(favorites, onlyLikes ? t('Вернуться к галерее','Return to gallery') : t('Избранное, ','Favorites, ') + likes.size);
   }
   function positionDock() {
@@ -178,12 +172,7 @@
   }
   function paintDock() {
     actionSets.forEach(paintActions);
-    const compactLayout = narrow.matches;
-    const toggle = byId('layout');
-    toggle.hidden = !compactLayout;
-    label(toggle, layout === 'mosaic' ? t('Ровная сетка','Even grid') : t('Мозаика','Mosaic'));
-    toggle.querySelector('use').setAttribute('href', layout === 'mosaic' ? '#tiles' : '#mosaic');
-    document.querySelectorAll('[data-layout]').forEach(btn => btn.setAttribute('aria-pressed',String(btn.dataset.layout === layout)));
+
   }
   function like(photo, control) {
     if (likes.has(photo.id)) likes.delete(photo.id);
@@ -230,6 +219,8 @@
   // Distribute the remainder across rows instead of leaving an orphan at the end.
   // Normal rows use the actual aspect ratios. The even layout crops around each focal point.
   function draw(animate = false) {
+    const layout = project.style?.layout || 'mosaic';
+    grid.dataset.grid = layout;
     const list = visible();
     const width = grid.clientWidth;
     lastWidth = width;
@@ -260,6 +251,16 @@
     grid.replaceChildren(fragment);
     if (animate) motion(grid,[{opacity:.55,transform:'translateY(4px)'},{opacity:1,transform:'none'}],190);
     byId('empty').hidden = !!list.length;
+    if (!list.length) {
+      byId('empty').querySelector('h2').textContent = onlyLikes ? t('В избранном пока нет кадров','No favorites yet') :
+        folder ? t('В этой папке пока нет файлов','This folder is empty') : t('Добавьте фотографии и видео в разделе «Материалы»','Add photos and videos in Media');
+      byId('empty').querySelector('svg').toggleAttribute('hidden',!onlyLikes);
+      byId('back').hidden = !onlyLikes;
+    }
+    for (const set of actionSets) {
+      set.download.disabled = !photos.length;
+      set.favorites.disabled = !photos.length;
+    }
     buttons.forEach((btn, id) => btn.setAttribute('aria-pressed',String(!onlyLikes && id === folder)));
     grid.setAttribute('aria-label', onlyLikes ? t('Избранное','Favorites') : t('Фотографии','Photos'));
     paintDock();
@@ -270,36 +271,6 @@
     const anchor = document.querySelector('.hero').offsetHeight;
     if (scrollY > anchor) scrollTo({top:anchor,behavior:reduced.matches?'instant':'smooth'});
   }
-  function changeLayout(mode) {
-    if (mode === layout) return;
-    const anchor = [...grid.querySelectorAll('.frame')].find(node => node.getBoundingClientRect().bottom > 0);
-    const top = anchor?.getBoundingClientRect().top;
-    const origins = new Map();
-    if (!reduced.matches) {
-      for (const tile of grid.querySelectorAll('.frame')) {
-        const bounds = tile.getBoundingClientRect();
-        if (bounds.bottom > 0 && bounds.top < innerHeight) origins.set(tile,bounds);
-      }
-    }
-    layout = mode;
-    persist();
-    draw();
-    if (anchor && scrollY > document.querySelector('.hero').offsetHeight) {
-      scrollBy(0,anchor.getBoundingClientRect().top-top);
-    }
-    for (const [frame,origin] of origins) {
-      const rect = frame.getBoundingClientRect();
-      const shift = 'translate('+(origin.x-rect.x)+'px,'+(origin.y-rect.y)+'px)';
-      const sx = origin.width/rect.width, sy = origin.height/rect.height;
-      // Counter-scale the photo so a frame changing aspect never stretches its subject.
-      const start = {transformOrigin:'0 0',transform:shift+' scale('+sx+','+sy+')'};
-      motion(frame,[start,{transformOrigin:'0 0',transform:'none'}],280);
-      const zoom = Math.max(sx,sy);
-      motion(frame.querySelector('.open'),[
-        {transform:'scale('+zoom/sx+','+zoom/sy+')'}, {transform:'none'}
-      ],280);
-    }
-  }
   function toggleFavorites() {
     onlyLikes = !onlyLikes;
     if (onlyLikes) previousLocation = scrollY;
@@ -307,6 +278,11 @@
     if (onlyLikes) scrollToGrid();
     else scrollTo({top:previousLocation || 0,behavior:'instant'});
   }
+  const gated = project.base && !project.preview;
+  if (gated) byId('saveFile').onclick=event=>{
+    event.preventDefault();
+    galleryAccess(event.currentTarget.cloneNode(false));
+  };
   function downloadArchive(event) {
     const list = likes.size ? selected() : photos;
     const kind = likes.size ? 'favorites' : 'all';
@@ -319,7 +295,8 @@
     }
     link.href = (project.base || '/') + 'archive?' + params;
     link.download = project.base ? '' : 'ALTA-' + kind + '.zip';
-    link.click();
+    if (gated) galleryAccess(link);
+    else link.click();
     motion(event.currentTarget.querySelector('svg'),[
       {transform:'none'},{transform:'translateY(3px)'},{transform:'none'}
     ],270);
@@ -334,7 +311,7 @@
       image.controls = true;
       image.playsInline = true;
       image.poster = photo.src;
-      image.src = photo.original;
+      image.src = photo.playback || photo.original;
     } else {
       image.src = photo.large || photo.src;
       image.alt = local(photo.alt);
@@ -345,6 +322,7 @@
     byId('position').textContent = (cursor+1) + ' / ' + sequence.length;
     byId('saveFile').href = photo.original ? photo.original + '?download=1' : photo.src;
     byId('saveFile').download = photo.file;
+    label(byId('saveFile'),movie?t('Скачать видео','Download video'):t('Скачать фотографию','Download photo'));
     byId('comment').classList.toggle('has-note',!!notes.get(photo.id)?.trim());
     paintHeart(byId('favoritePhoto'),photo);
     byId('previous').hidden = byId('nextPhoto').hidden = sequence.length < 2;
@@ -357,6 +335,62 @@
     }
     return image;
   }
+  // The dialog lives in the browser's top layer. Carry the same glass surface
+  // between the two containers, keeping both tool sets alive during the swap.
+  let finishSwap;
+  function changeTools(inViewer,initialWidth) {
+    finishSwap?.();
+    const from = inViewer ? floating : photoActions;
+    const to = inViewer ? photoActions : floating;
+    const hasDock = dock.classList.contains('shown');
+    const startWidth = initialWidth || toolbox.getBoundingClientRect().width;
+    const host = inViewer ? viewerDock : dock;
+    host.prepend(toolbox);
+    from.hidden = true;
+    from.inert = true;
+    to.hidden = false;
+    to.inert = false;
+    if (reduced.matches || !toolbox.animate) return;
+    if (!hasDock) {
+      // A photo opened near the top starts at the inline controls.
+      const inline = actions.getBoundingClientRect();
+      if (inViewer) {
+        const rect = toolbox.getBoundingClientRect();
+        const dx = inline.left+inline.width/2-rect.left-rect.width/2;
+        const dy = inline.top+inline.height/2-rect.top-rect.height/2;
+        motion(toolbox,[
+          {opacity:.15,transform:'translate('+dx+'px,'+dy+'px) scale(.93)',filter:'blur(6px)'},
+          {opacity:1,transform:'none',filter:'blur(0px)'}
+        ],340);
+      } else {
+        motion(actions,[{opacity:.15,filter:'blur(5px)'},{opacity:1,filter:'blur(0px)'}],240);
+      }
+      return;
+    }
+    const endWidth = toolbox.getBoundingClientRect().width;
+    from.classList.add('outgoing');
+    from.hidden = false;
+    const surface = motion(toolbox,[{width:startWidth+'px'},{width:endWidth+'px'}],365);
+    const fade = motion(from,[
+      {opacity:1,filter:'blur(0)',transform:'scale(1)'},
+      {opacity:0,filter:'blur(6px)',transform:'scale(.94)',offset:.52},
+      {opacity:0}
+    ],290);
+    const appear = motion(to,[
+      {opacity:0,filter:'blur(7px)',transform:'scale(.95)'},
+      {opacity:.08,filter:'blur(5px)',offset:.22},
+      {opacity:1,filter:'blur(0)',transform:'none'}
+    ],350);
+    fade.onfinish = ()=>{ from.hidden = true; };
+    finishSwap = ()=>{
+      fade.onfinish = surface.onfinish = null;
+      for (const effect of [surface,fade,appear]) effect.cancel();
+      from.hidden = true;
+      from.classList.remove('outgoing');
+      finishSwap = null;
+    };
+    surface.onfinish = finishSwap;
+  }
   function openPhoto(photo) {
     sequence = visible();
     cursor = sequence.indexOf(photo);
@@ -366,6 +400,7 @@
     document.documentElement.style.setProperty('--gutter',(innerWidth - document.documentElement.clientWidth)+'px');
     document.documentElement.classList.add('viewing');
     viewer.showModal();
+    changeTools(true);
     if (photo.kind==='video') return;
     const target = image.getBoundingClientRect();
     const dx = origin.left+origin.width/2-target.left-target.width/2;
@@ -388,6 +423,7 @@
   function closeViewer() {
     hideEditor();
     const start = byId('photoStage').firstElementChild.getBoundingClientRect();
+    const previousWidth = toolbox.getBoundingClientRect().width;
     viewer.close();
     document.documentElement.classList.remove('viewing');
     if (grid.clientWidth !== lastWidth || (onlyLikes && selectedOnOpen !== selected().map(p=>p.id).join(','))) draw();
@@ -410,12 +446,14 @@
         else ghost.remove();
       }
     } else (dock.inert ? actions : floating).querySelector('.favorites').focus({preventScroll:true});
+    positionDock();
+    changeTools(false,previousWidth);
     byId('photoStage').replaceChildren();
   }
   function keyboardInset() {
     const viewport = window.visualViewport;
     const inset = !editor.hidden && viewport ? Math.max(0,innerHeight-viewport.height-viewport.offsetTop) : 0;
-    byId('viewerDock').style.setProperty('--keyboard',inset+'px');
+    viewerDock.style.setProperty('--keyboard',inset+'px');
   }
   function hideEditor() {
     if (editor.hidden) return;
@@ -472,7 +510,7 @@
     try {
       const result = await fetch((project.base || '/')+'comments', {
         method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({id, file:photo.file, photo:photo.id, comment:draft})
+        body:JSON.stringify({id, file:photo.file, photo:String(photo.id), comment:draft})
       });
       if (!result.ok) throw new Error();
       comments.set(photo.id, {id,text:draft});
@@ -529,7 +567,7 @@
     else { releaseDrag(); if (dy>90) hideEditor(); }
   };
   document.addEventListener('keydown',event => {
-    if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (byId('downloadGate')?.open || event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
     if (event.target === note && event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault(); hideEditor(); return;
     }
@@ -552,7 +590,9 @@
   window.visualViewport?.addEventListener('resize',keyboardInset);
   window.visualViewport?.addEventListener('scroll',keyboardInset);
   const resize = new ResizeObserver(() => {
-    if (grid.clientWidth !== lastWidth && !viewer.open) draw();
+    if (grid.clientWidth !== lastWidth && !viewer.open) requestAnimationFrame(()=>{
+      if (grid.clientWidth !== lastWidth && !viewer.open) draw();
+    });
   });
   setup();
   draw();

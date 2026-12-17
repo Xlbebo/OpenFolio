@@ -1,0 +1,198 @@
+const {chromium,webkit}=require('playwright');
+const assert=require('node:assert/strict');
+const {spawnSync}=require('node:child_process');
+const {readFileSync,mkdirSync,copyFileSync}=require('node:fs');
+const {join}=require('node:path');
+const runServer=require('./app.cjs');
+
+async function test(){
+  const server=await runServer();
+  const {origin}=server;
+  let browser;
+  try {
+    browser=await (process.env.WEBKIT?webkit:chromium).launch();
+    const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+    await server.signIn(page);
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    page.setDefaultTimeout(6000);
+    const click=selector=>page.locator(selector).first().click();
+    const submit=()=>click('dialog [type=submit]');
+    const act=name=>click('[data-act="'+name+'"]');
+    const checkWidth=async()=>{
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+        [...document.querySelectorAll('#top,#workspace,#inspector,.settings')].every(e=>e.scrollWidth<=e.clientWidth+1)));
+    };
+    await page.goto(origin+'/studio/');
+    await click('.card');
+    const frame=page.frameLocator('#preview');
+    await frame.locator('.frame').first().waitFor();
+    assert.equal(await frame.locator('.frame').count(),12);
+    await click('[data-device=phone]');
+    assert.equal(await page.locator('#preview').evaluate(el=>el.contentWindow.innerWidth),390);
+    await click('[data-device=screen]');
+    await click('[data-value=title]');
+    await page.fill('[data-style=title]','Winter');
+    await frame.getByText('Winter',{exact:true}).waitFor();
+    await click('[data-value=tiles]');
+    await frame.locator('#photos[data-grid=tiles]').waitFor({state:'attached'});
+    await act('cover');
+    await act('use-cover');
+    await frame.locator('.cover[data-asset="241"]').waitFor();
+    await click('#theme summary');
+    await click('[data-color="#121212"]');
+    await click('[data-value=en]');
+    await frame.locator('html[lang=en]').waitFor({state:'attached'});
+    await click('[data-tab=files]');
+    await click('[data-media="241"]');
+    assert.equal(await page.locator('[data-act=later],[data-act=earlier]').count(),0);
+    await page.locator('[data-media="241"]').dragTo(page.locator('[data-media="248"]'));
+    assert.equal(await page.locator('[data-media]').nth(1).getAttribute('data-media'),'241');
+    await click('.brand');
+    await act('create');
+    await page.fill('#name','Test 2026');
+    await submit();
+    await page.waitForSelector('#dropzone');
+    await act('new-folder');
+    await page.fill('#name','Серия 1');
+    await submit();
+    const upload=async paths=>{
+      const chooser=page.waitForEvent('filechooser');
+      await act('upload');
+      await (await chooser).setFiles(paths);
+    };
+    const first='gallery/media/Ascent/ALTA_0241.jpg';
+    const video=join(server.root,'clip.mp4');
+    const hasFFmpeg=spawnSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color=c=red:s=360x200:d=1',
+      '-c:v','libx264','-pix_fmt','yuv420p',video]).status===0;
+    await upload([first,'gallery/media/Ascent/ALTA_0248.jpg',...hasFFmpeg?[video]:[]]);
+    await page.waitForSelector('[data-media]');
+    assert.equal(await page.locator('[data-media]').count(),hasFFmpeg?3:2);
+    const key=new URL(page.url()).hash.slice(1);
+    const record=async()=>await (await page.request.get(origin+'/api/projects/'+key)).json();
+    assert.equal((await record()).folders[0].name,'Серия 1');
+    await click('[data-tab=design]');
+    await frame.locator('.frame').first().waitFor();
+    await page.fill('[data-style=subtitle]','First edition');
+    await click('#publish');
+    await submit();
+    const link=await page.locator('#address').inputValue();
+    assert.ok(link.startsWith(origin+'/g/'));
+    await act('close');
+    await page.fill('[data-style=subtitle]','Second edition');
+    await click('[data-tab=notes]');
+    assert.equal((await record()).style.subtitle,'Second edition');
+    const viewer=await browser.newPage({reducedMotion:'reduce'});
+    viewer.on('pageerror',error=>errors.push(error.message));
+    viewer.setDefaultTimeout(6000);
+    await viewer.goto(link);
+    assert.equal(await viewer.locator('#caption').textContent(),'First edition');
+    await viewer.locator('.like').first().click();
+    const download=viewer.waitForEvent('download');
+    await viewer.click('#download');
+    const zip=await download;
+    assert.equal(await zip.failure(),null);
+    assert.ok(readFileSync(await zip.path()).includes(readFileSync(first)));
+    await viewer.locator('.open').first().click();
+    await viewer.click('#comment');
+    await viewer.fill('#note','Сделать светлее');
+    await viewer.click('#editor button');
+    await viewer.waitForSelector('#editor',{state:'hidden'});
+    await viewer.click('#exit');
+    if(hasFFmpeg) {
+      await viewer.click('.movie .open');
+      const movie=viewer.locator('#photoStage video');
+      await movie.waitFor();
+      const src=await movie.getAttribute('src');
+      const res=await viewer.request.get(origin+src,{headers:{Range:'bytes=0-63'}});
+      assert.equal(res.status(),206);
+      assert.deepEqual(await res.body(),readFileSync(video).subarray(0,64));
+      await viewer.click('#exit');
+    }
+    await act('refresh');
+    await page.getByText('Сделать светлее').waitFor();
+    await click('#publish');
+    await submit();
+    await page.locator('dialog [type=submit]').waitFor({state:'detached'});
+    assert.equal(await page.locator('#address').inputValue(),link);
+    await viewer.reload();
+    assert.equal(await viewer.locator('#caption').textContent(),'Second edition');
+    if(hasFFmpeg) {
+      const storage=async()=>(await (await page.request.get(origin+'/api/session')).json()).account.used;
+      const used=await storage();
+      await page.check('[data-enable=download]');
+      await page.fill('#modal [name=download]','movie-pass');
+      await click('#saveAccess');
+      await page.waitForSelector('#saveAccess',{state:'hidden'});
+      await viewer.reload();
+      await viewer.click('.movie .open');
+      const watch=await viewer.locator('#photoStage video').getAttribute('src');
+      assert.ok(watch.endsWith('/watch'));
+      const original=origin+watch.replace(/watch$/,'original');
+      assert.equal((await viewer.request.get(original,{headers:{Range:'bytes=0-63'}})).status(),403);
+      const stream=await viewer.request.get(origin+watch,{headers:{Range:'bytes=0-63'}});
+      assert.equal(stream.status(),206);
+      assert.equal(stream.headers()['content-type'],'video/mp4');
+      const playback=await (await viewer.request.get(origin+watch)).body();
+      assert.notDeepEqual(playback,readFileSync(video));
+      assert.equal(await storage(),used+playback.length);
+      await viewer.click('#saveFile');
+      await viewer.fill('#downloadGate input','movie-pass');
+      const originalDownload=viewer.waitForEvent('download');
+      await viewer.click('#downloadGate [type=submit]');
+      assert.deepEqual(readFileSync(await (await originalDownload).path()),readFileSync(video));
+    }
+    await act('unpublish');
+    await submit();
+    await page.locator('dialog').waitFor({state:'hidden'});
+    assert.equal((await viewer.request.get(link)).status(),404);
+    await click('[data-tab=files]');
+    await act('remove-folder');
+    await submit();
+    await click('[data-tab=design]');
+    await frame.locator('.frame').first().waitFor();
+    assert.equal(await frame.locator('#folders').isVisible(),false);
+    for(const width of [1440,1024,820,760,390,320]) {
+      await page.setViewportSize({width,height:844});
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      await checkWidth();
+    }
+    await page.reload();
+    await page.locator('[data-style=subtitle]').waitFor();
+    assert.equal(await page.locator('[data-style=subtitle]').inputValue(),'Second edition');
+    await click('[data-value=logo]');
+    const logoChooser=page.waitForEvent('filechooser');
+    await act('logo');
+    await (await logoChooser).setFiles('gallery/assets/cover.webp');
+    await frame.locator('.logo').waitFor();
+    assert.equal((await record()).style.mode,'logo');
+    if (hasFFmpeg) {
+      await act('cover');
+      await page.locator('.picks button').last().click();
+      await frame.locator('video.cover').waitFor();
+      assert.equal(await frame.locator('video.cover').evaluate(v=>v.muted),true);
+    }
+    await click('[data-tab=files]');
+    const directory=join(server.root,'Import');
+    mkdirSync(join(directory,'Part A'),{recursive:true});
+    mkdirSync(join(directory,'Part B'));
+    copyFileSync(first,join(directory,'Part A','same.jpg'));
+    copyFileSync(first,join(directory,'Part B','same.jpg'));
+    const dirChooser=page.waitForEvent('filechooser');
+    await click('.folder-panel [data-act=directory]');
+    await (await dirChooser).setFiles(directory);
+    await page.locator('#folders button').nth(2).waitFor();
+    assert.deepEqual((await record()).folders.map(f=>f.name).sort(),['Part A','Part B']);
+    await click('[data-media]');
+    await page.keyboard.press('Alt+ArrowRight');
+    await click('.back');
+    await act('locale');
+    await page.getByText('New project').waitFor();
+    assert.deepEqual(errors,[]);
+    console.log('Passed studio, drafts, publishing, comments, downloads, mobile, video='+hasFFmpeg);
+  } finally {
+    await browser?.close();
+    await server.stop();
+  }
+}
+test().catch(error=>{console.error(error);process.exitCode=1;});

@@ -12,6 +12,10 @@ const project = (() => {
   const doc = document.documentElement;
   const hero = document.querySelector('.hero');
   const logo = hero.querySelector('.logo');
+  const markFrame=document.createElement('span');
+  markFrame.className='mark-frame';
+  logo.replaceWith(markFrame);
+  markFrame.append(logo);
   const heading = document.getElementById('project-name');
   const caption = document.getElementById('caption');
   const credit = document.getElementById('credit');
@@ -55,7 +59,7 @@ const project = (() => {
           node.autoplay=!matchMedia('(prefers-reduced-motion: reduce)').matches;
           node.loop=true;
           node.poster=cover.src;
-          node.src=cover.original;
+          node.src=cover.playback || cover.original;
         } else {
           node.alt='';
           node.fetchPriority='high';
@@ -65,7 +69,18 @@ const project = (() => {
       }
     }
     const showLogo=style.mode==='logo' && !!mark;
-    logo.hidden=!showLogo;
+    logo.hidden=markFrame.hidden=!showLogo;
+    hero.classList.toggle('no-cover',!cover);
+    if (showLogo) {
+      // Fit the rotated bounding box so the caption stays clear at every angle.
+      const angle=style.rotation || 0;
+      const rad=angle*Math.PI/180;
+      const x=Math.abs(Math.cos(rad)), y=Math.abs(Math.sin(rad));
+      const ratio=mark.height/mark.width;
+      markFrame.style.setProperty('--rotated-w',x+y*ratio);
+      markFrame.style.setProperty('--rotated-h',y+x*ratio);
+      logo.style.rotate=angle+'deg';
+    }
     heading.hidden=showLogo;
     if (showLogo && logo.getAttribute('src')!==mark.large) logo.src=mark.large;
     logo.alt=heading.textContent=style.title || data.name;
@@ -74,7 +89,7 @@ const project = (() => {
     caption.hidden=!style.subtitle;
     credit.hidden=!/^https?:\/\//i.test(style.website);
     if (!credit.hidden) {
-      credit.textContent=(style.author || style.website.replace(/^https?:\/\//,'').split('/')[0])+' ↗';
+      credit.textContent=(style.author || style.website.replace(/^https?:\/\//,'').split('/')[0]);
       credit.href=style.website;
       credit.target='_blank';
       credit.rel='noopener noreferrer';

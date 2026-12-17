@@ -10,6 +10,8 @@
   <link rel="preload" href="/assets/cover.webp" as="image">
   <link rel="stylesheet" href="/panorama.css">
   <script defer src="/project.js"></script>
+  <link rel="stylesheet" href="/gate.css">
+  <script defer src="/gate.js"></script>
   <script defer src="/panorama.js"></script>
 </head>
 <body>
@@ -20,8 +22,6 @@
       <symbol id="x" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
       <symbol id="prev" viewBox="0 0 24 24"><path d="M16 3 7 12l9 9"/></symbol>
       <symbol id="next" viewBox="0 0 24 24"><path d="m8 3 9 9-9 9"/></symbol>
-      <symbol id="mosaic" viewBox="0 0 24 24"><path d="M2 3h7v8H2zm10 0h10v8H12zM2 14h10v7H2zm13 0h7v7h-7z" stroke="none" fill="currentColor"/></symbol>
-      <symbol id="tiles" viewBox="0 0 24 24"><path d="M2 2h5.3v5.3H2zm7.3 0h5.4v5.3H9.3zm7.4 0H22v5.3h-5.3zM2 9.3h5.3v5.4H2zm7.3 0h5.4v5.4H9.3zm7.4 0H22v5.4h-5.3zM2 16.7h5.3V22H2zm7.3 0h5.4V22H9.3zm7.4 0H22V22h-5.3z" stroke="none" fill="currentColor"/></symbol>
       <symbol id="bubble" viewBox="0 0 24 24"><path d="M21.5 11.6a9 9 0 0 1-9.5 8.7 11 11 0 0 1-4.1-.9L2.5 21l1.6-5.1A8.8 8.8 0 0 1 2.5 11.6a9.5 8.8 0 0 1 19 0Z"/></symbol>
       <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
     </defs>
@@ -35,22 +35,26 @@
       <nav id="folders" hidden></nav>
       <div id="actions" class="gallery-actions">
         <button id="favorites" class="favorites" aria-pressed="false">
-          <svg><use href="#heart"/></svg><span class="favorites-name"></span><span class="count" aria-live="polite">0</span>
+          <svg><use href="#heart"/></svg><span class="favorites-name"></span><span class="count" aria-live="polite">0</span><svg class="clear-filter" aria-hidden="true"><use href="#x"/></svg>
         </button>
         <button id="download" class="download">
           <svg><use href="#down"/></svg><span class="download-label"><span></span></span>
         </button>
       </div>
-      <div id="modes" role="group">
-        <button data-layout="mosaic"><svg><use href="#mosaic"/></svg></button>
-        <button data-layout="tiles"><svg><use href="#tiles"/></svg></button>
-      </div>
-      <button id="layout" hidden><svg><use href="#tiles"/></svg></button>
     </div>
     <section id="photos"></section>
     <div id="empty" hidden><svg><use href="#heart"/></svg><h2></h2><button id="back"></button></div>
     <footer><a id="credit" hidden></a></footer>
-    <aside class="dock" id="dock" inert><div class="glass tools gallery-actions"></div></aside>
+    <aside class="dock" id="dock" inert>
+      <div class="glass tools" id="toolbox">
+        <div class="gallery-actions"></div>
+        <div class="photo-actions" hidden>
+          <button id="favoritePhoto"><svg><use href="#heart"/></svg></button>
+          <button id="comment" aria-controls="editor" aria-expanded="false"><svg><use href="#bubble"/></svg><span></span></button>
+          <a id="saveFile" download><svg><use href="#down"/></svg></a>
+        </div>
+      </div>
+    </aside>
   </main>
 
   <dialog id="viewer" aria-labelledby="filename">
@@ -62,11 +66,6 @@
     <button class="step" id="previous"><svg><use href="#prev"/></svg></button>
     <button class="step" id="nextPhoto"><svg><use href="#next"/></svg></button>
     <div class="dock" id="viewerDock">
-      <div class="glass tools">
-        <button id="favoritePhoto"><svg><use href="#heart"/></svg></button>
-        <button id="comment" aria-controls="editor" aria-expanded="false"><svg><use href="#bubble"/></svg><span></span></button>
-        <a id="saveFile" download><svg><use href="#down"/></svg></a>
-      </div>
       <form id="editor" hidden>
         <label for="note"></label>
         <div class="compose">
