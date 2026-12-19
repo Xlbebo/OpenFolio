@@ -345,8 +345,8 @@ dialog p{line-height:1.55;overflow-wrap:anywhere}
 .auth-visual img{width:100%;height:100%;object-fit:cover;object-position:50% 46%}
 #login{display:flex;flex-direction:column;gap:21px;width:min(100%,382px);margin:auto}
 .welcome{display:grid;gap:13px;margin-bottom:10px}
-.welcome h1,.account-body h1{font-size:clamp(34px,3.2vw,52px);font-weight:500;letter-spacing:-.06em;line-height:1.04}
-.welcome p,.account-foot{font-size:15px;line-height:1.5;color:var(--muted)}
+.welcome h1{font-size:clamp(34px,3.2vw,52px);font-weight:500;letter-spacing:-.06em;line-height:1.04}
+.welcome p{font-size:15px;line-height:1.5;color:var(--muted)}
 #login .field{font-size:14px}
 #login .field input,#login .primary{min-height:46px;font-size:16px}
 #login .primary{margin-top:5px}
@@ -354,34 +354,25 @@ dialog p{line-height:1.55;overflow-wrap:anywhere}
 .secret-field input[name]:not([type=hidden]){padding-right:44px}
 .secret-field .icon{position:absolute;top:50%;right:5px;translate:0 -50%;color:var(--muted)}
 .secret-field .icon[aria-pressed=true]{color:var(--text);background:var(--soft)}
-.check-line,.account-links,.person,.profile-links,.disk-space{display:flex;align-items:center;gap:11px}
+.check-line,.account-links,.person{display:flex;align-items:center;gap:11px}
 .check-line{font-size:14px;cursor:pointer;width:fit-content}
 .check-line input{width:17px;height:17px;accent-color:#17181b;margin:0}
 .account-links{gap:20px}
-.people-link{min-height:42px}
 .avatar{display:grid;place-items:center;height:36px;width:36px;flex-shrink:0;background:#202124;border-radius:50%;color:white;font-size:13px;font-weight:550;letter-spacing:-.04em}
 a.avatar:hover{background:#494b50}
-.account-body{max-width:1040px;margin:auto;padding:40px var(--edge) 80px}
-.back-projects{font-size:14px;min-height:42px;color:var(--muted);gap:10px;margin-bottom:36px}
-.team,.profile{margin:40px 0 34px;border-top:1px solid var(--line)}
 .person{min-width:0;gap:15px;text-align:left}
 .person>div{min-width:0}
 .person h3,.person .muted{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .person .muted{font-size:13px;font-weight:400;margin-top:3px}
 .member{width:100%;min-height:100px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1.3fr) minmax(110px,.7fr) minmax(130px,1fr) 22px;gap:24px;text-align:left}
 .member .role,.member>svg,.usage small{font-size:13px;color:var(--muted);font-weight:400}
-.member:hover,.profile-links>*:hover,.quota-line:hover{background:#f8f8f9}
+.member:hover,.quota-line:hover{background:#f8f8f9}
 .usage{display:grid;gap:7px;line-height:1.25;font-size:14px;font-weight:450;letter-spacing:-.02em}
 .usage-bar{height:5px;width:100%;background:#e8e8ea;border-radius:3px;overflow:hidden}
 .usage-bar i{display:block;height:100%;background:var(--text);border-radius:3px}
 .usage-bar .full{background:#e16a33}
 .account-foot{display:grid;gap:10px;font-size:14px}
 .disk-space{color:var(--text)}
-.profile .person{margin:32px 0}
-.profile .avatar{width:55px;height:55px;font-size:18px}
-.profile-usage{border-block:1px solid var(--line);display:grid;gap:18px;padding:32px 0}
-.profile-links{margin-top:26px;gap:22px;flex-wrap:wrap}
-.profile-links>*{min-height:44px;font-weight:500}
 .quota-line{margin-top:34px;font-size:13px;color:var(--muted);min-height:42px}
 .create-first{display:flex;width:100%;border:1px dashed #c3c5ca;border-radius:12px;padding:64px 14px;min-height:24vh;font-size:17px;letter-spacing:-.035em;color:#56585e;background:#fafafa}
 @media(max-width:850px){
@@ -397,15 +388,6 @@ a.avatar:hover{background:#494b50}
 }
 @media(max-width:600px){
   .account-links{gap:12px}
-  .people-link{width:34px}
-  .people-link span{display:none}
-  .account-body{padding-top:17px}
-  .account-body .row-title h1{font-size:clamp(23px,6.6vw,32px)}
-  .back-projects{margin-bottom:20px}
-  .team,.profile{margin-top:24px}
-  .profile-links{align-items:flex-start;flex-direction:column;gap:9px}
-  .member .person{grid-column:1/3}
-  .profile-usage{padding:24px 0}
   #login{gap:16px}
 }
 

@@ -2,4 +2,5 @@
 
 package main
 
-func freeSpace(string) int64 { return -1 }
+func diskSpace(string) (int64, int64) { return -1, -1 }
+func hostMemory() int64               { return -1 }

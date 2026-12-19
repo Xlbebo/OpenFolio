@@ -26,7 +26,7 @@ function renderFiles() {
       <div class="row-title"><h1>${esc(group?.name || all)}</h1>
         ${group?ib('rename-folder','edit',t('Переименовать','Rename'))+ib('remove-folder','bin',t('Удалить папку','Remove folder')):''}
         <button data-act="upload" class="primary">${icon('plus')}${t('Загрузить','Upload')}</button></div>
-      ${account.quota?`<a href="#account" class="remaining">${icon('drive')}${t('Доступно ','Available ')}${bytes(Math.max(0,account.quota-account.used))} ${t('из ','of ')}${bytes(account.quota)}</a>`:''}
+      ${account.quota?`<a href="#settings/profile" class="remaining">${icon('drive')}${t('Доступно ','Available ')}${bytes(account.available)} ${t('из ','of ')}${bytes(account.quota)}</a>`:''}
       <div class="selection" id="selection" ${items.length?'':'hidden'}></div>
       ${items.length?`<div class="thumbs">${items.map(item=>{
         const a=draft.assets[item.id];
@@ -198,7 +198,7 @@ async function upload(files,role,destination=folder) {
       catch(e) {
         if (e.message==='quota') overLimit.push(file.name);
         else failures.push(file.name+' — '+message(e.message));
-        if (e.message==='sign_in' || e.message==='disk') break;
+        if (e.message==='sign_in' || e.message==='disk' || e.message==='reserve_reached') break;
         continue;
       }
       draft.assets[asset.id]=asset;
@@ -223,7 +223,7 @@ async function upload(files,role,destination=folder) {
     }
     await flush();
     const session=await api('/api/session');
-    if (session.account?.id===account.id) account=session.account;
+    if (session.account?.id===account.id) account={...session.account,available:session.available};
   } catch(e) {report(e);}
   finally {
     busy=false;

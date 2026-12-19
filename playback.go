@@ -23,13 +23,11 @@ func (l *library) preparePlayback(ctx context.Context, owner string, p record) e
 		if a.Kind != "video" || a.Playback != "" {
 			continue
 		}
-		select {
-		case l.processors <- struct{}{}:
-		case <-ctx.Done():
-			return ctx.Err()
+		if _, err = l.processors.acquire(ctx); err != nil {
+			return err
 		}
 		err = l.transcode(ctx, owner, p.ID, id, a)
-		<-l.processors
+		l.processors.release()
 		if err != nil {
 			return err
 		}
@@ -79,6 +77,9 @@ func (l *library) transcode(ctx context.Context, owner, key, id string, a asset)
 		return err
 	}
 	if err = checkQuota(tx, owner, info.Size()); err != nil {
+		return err
+	}
+	if err = l.checkFree(tx); err != nil {
 		return err
 	}
 	if _, err = tx.Exec("UPDATE assets SET data=? WHERE project=? AND id=?", string(data), key, id); err != nil {

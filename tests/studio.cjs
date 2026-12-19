@@ -186,7 +186,10 @@ async function test(){
     await click('[data-media]');
     await page.keyboard.press('Alt+ArrowRight');
     await click('.back');
-    await act('locale');
+    await click('.avatar');
+    await page.selectOption('#studioLanguage','en');
+    await page.getByText('My profile',{exact:true}).last().waitFor();
+    await click('.brand');
     await page.getByText('New project').waitFor();
     assert.deepEqual(errors,[]);
     console.log('Passed studio, drafts, publishing, comments, downloads, mobile, video='+hasFFmpeg);

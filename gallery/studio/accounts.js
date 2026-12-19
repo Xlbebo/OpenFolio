@@ -59,52 +59,6 @@ function renderLogin(setup){
     }
   };
 }
-let directoryAccounts=[];
-async function renderAccount(id,free,ticket) {
-  document.title=t('Аккаунт','Account')+' — Polka';
-  space.className='account';
-  const people=id==='users';
-  if (people) {
-    const data=await api('/api/accounts');
-    if(ticket!==navigation)return;
-    directoryAccounts=data.accounts;
-    free=data.free;
-  }
-  const heading=people?t('Пользователи','Users'):t('Мой аккаунт','My account');
-  const storage=free>=0?`<span class="disk-space">${icon('drive')}${t('Свободно на диске ','Free disk space ')}${bytes(free)}</span>`:'';
-  const person=a=>`<div class="person"><span class="avatar">${initials(a)}</span><div><h3>${esc(a.name)}</h3><span class="muted">${esc(a.email)}</span></div></div>`;
-  space.innerHTML=`<section class="account-body">
-    <a class="back-projects" href="#">${icon('back')}${t('Проекты','Projects')}</a>
-    <div class="row-title"><h1>${heading}</h1>
-      ${people?`<button class="primary" data-act="add-person">${icon('plus')}${t('Добавить','Add user')}</button>`:''}</div>
-    ${people?`<div class="team">${directoryAccounts.map(a=>`<button class="member" data-act="edit-person" data-id="${a.id}">
-      ${person(a)}<span class="role">${a.disabled?t('Вход отключён','Disabled'):a.admin?t('Администратор','Administrator'):t('Фотограф','Photographer')}</span>${meter(a)}${icon('edit')}</button>`).join('')}</div>
-      <div class="account-foot">${storage}<p>${t('Лимиты ограничивают объём файлов каждого фотографа. Место на диске заранее не резервируется.','Limits cap each photographer’s usage. Disk space is not reserved in advance.')}</p></div>`:
-      `<div class="profile">${person(account)}<div class="profile-usage"><h3>${t('Хранилище','Storage')}</h3>${meter(account)}
-      <p class="muted">${t('Включает оригиналы, обложки и копии для просмотра. Убранные из галереи файлы остаются на диске.','Includes originals, covers and previews. Files removed from galleries stay on disk.')}</p></div>
-      <div class="profile-links">
-        ${account.admin?`<a href="#users">${icon('users')}${t('Управление пользователями','Manage users')}</a>`:''}
-        <button data-act="change-password">${icon('lock')}${t('Сменить пароль','Change password')}</button>
-        <button data-act="logout">${icon('logout')}${t('Выйти','Sign out')}</button>
-      </div></div>`}</section>`;
-}
-function personDialog(person) {
-  const self=person?.id===account.id;
-  const title=person?person.name:t('Новый фотограф','New photographer');
-  dialog(title,`${person?`<span class="muted">${esc(person.email)}</span>`:identityFields(true)}
-    ${self?'':secretField('password',person?t('Новый пароль, если нужно сменить','New password, if changing'):t('Пароль от 8 символов','Password, 8 characters minimum'),'new-password',!person)}
-    <label class="field">${t('Лимит хранилища в ГиБ','Storage limit in GiB')}
-      <input type="number" step="any" min="0" max="4194304" name="quota" placeholder="${t('Без лимита','No limit')}" inputmode="decimal" value="${person?.quota?person.quota/GB:''}">
-      <small class="muted">${t('Оставьте поле пустым для доступа ко всему свободному месту.','Leave blank to use all available space.')}</small></label>
-    ${person&&!self?`<label class="check-line"><input type="checkbox" name="disabled" ${person.disabled?'checked':''}>${t('Отключить вход и завершить сеансы','Disable login and end sessions')}</label>`:''}
-    ${submitRow(person?t('Сохранить','Save'):t('Создать','Create'))}`,async()=>{
-      const values=Object.fromEntries(new FormData(modal.querySelector('form')));
-      values.quota=Math.round(Number(values.quota)*GB);
-      values.disabled=!!values.disabled;
-      await api('/api/accounts'+(person?'/'+person.id:''),person?'PUT':'POST',values);
-      await route();
-    });
-}
 Object.assign(actions,{
   reveal:button=>{
     const input=button.parentElement.querySelector('input');
@@ -114,8 +68,6 @@ Object.assign(actions,{
     button.title=show?t('Скрыть пароль','Hide password'):t('Показать пароль','Show password');
     button.setAttribute('aria-label',button.title);
   },
-  'add-person':()=>personDialog(),
-  'edit-person':button=>personDialog(directoryAccounts.find(person=>person.id===button.dataset.id)),
   'change-password':()=>dialog(t('Смена пароля','Change password'),
     secretField('current',t('Текущий пароль','Current password'),'current-password')+
     secretField('password',t('Новый пароль от 8 символов','New password, 8 characters minimum'))+
@@ -126,7 +78,7 @@ Object.assign(actions,{
     }),
   logout:async()=>{
     await api('/api/session/logout','POST',{});
-    location.replace('/studio/');
+    history.replaceState(null,'','/studio/');
     location.reload();
   }
 });

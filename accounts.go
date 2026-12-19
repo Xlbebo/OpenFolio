@@ -54,6 +54,7 @@ type account struct {
 	Disabled bool   `json:"disabled"`
 	Quota    int64  `json:"quota"`
 	Used     int64  `json:"used"`
+	Language string `json:"language,omitempty"`
 }
 type accountInput struct {
 	Name     string `json:"name"`
@@ -199,7 +200,21 @@ func (s *app) session(w http.ResponseWriter, r *http.Request) error {
 		if err = s.db.QueryRow(usedSQL, a.ID).Scan(&a.Used); err != nil {
 			return err
 		}
-		return respond(w, 200, map[string]any{"account": a, "free": freeSpace(s.root)})
+		if err = s.db.QueryRow("SELECT COALESCE((SELECT language FROM preferences WHERE account=?),'')", a.ID).Scan(&a.Language); err != nil {
+			return err
+		}
+		c, err := configuration(s.db)
+		if err != nil {
+			return err
+		}
+		_, free := diskSpace(s.root)
+		if free >= 0 {
+			free = max(0, free-c.Reserve)
+		}
+		if a.Quota > 0 && (free < 0 || a.Quota-a.Used < free) {
+			free = max(0, a.Quota-a.Used)
+		}
+		return respond(w, 200, map[string]any{"account": a, "available": free})
 	}
 	if err != signInRequired {
 		return err
@@ -344,25 +359,39 @@ func (s *app) accounts(w http.ResponseWriter, r *http.Request) error {
 	if !currentAccount(r).Admin {
 		return forbidden
 	}
-	rows, err := s.db.Query(`SELECT a.id,a.name,a.email,a.admin,a.quota,a.disabled,COALESCE(SUM(u.bytes),0)
+	rows, err := s.db.Query(`SELECT a.id,a.name,a.email,a.admin,a.quota,a.disabled,COALESCE(SUM(u.bytes),0),
+ COALESCE(SUM(CASE WHEN u.bytes>0 THEN json_extract(f.data,'$.size') ELSE 0 END),0),
+ COUNT(CASE WHEN u.bytes>0 AND json_extract(f.data,'$.kind')='image' THEN 1 END),
+ COUNT(CASE WHEN u.bytes>0 AND json_extract(f.data,'$.kind')='video' THEN 1 END)
  FROM accounts a LEFT JOIN project_owners o ON o.owner=a.id LEFT JOIN asset_usage u ON u.project=o.project
+ LEFT JOIN assets f ON f.project=u.project AND f.id=u.asset
  GROUP BY a.id ORDER BY a.admin DESC,a.created,a.name`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	list := []account{}
+	var originals, photos, videos int64
 	for rows.Next() {
+		var size, nPhoto, nVideo int64
 		var a account
-		if err = rows.Scan(&a.ID, &a.Name, &a.Email, &a.Admin, &a.Quota, &a.Disabled, &a.Used); err != nil {
+		if err = rows.Scan(&a.ID, &a.Name, &a.Email, &a.Admin, &a.Quota, &a.Disabled, &a.Used, &size, &nPhoto, &nVideo); err != nil {
 			return err
 		}
 		list = append(list, a)
+		originals += size
+		photos += nPhoto
+		videos += nVideo
 	}
 	if err = rows.Err(); err != nil {
 		return err
 	}
-	return respond(w, 200, map[string]any{"accounts": list, "free": freeSpace(s.root)})
+	total, free := diskSpace(s.root)
+	c, err := configuration(s.db)
+	if err != nil {
+		return err
+	}
+	return respond(w, 200, map[string]any{"accounts": list, "free": free, "total": total, "reserve": c.Reserve, "originals": originals, "photos": photos, "videos": videos})
 }
 func (s *app) updateAccount(w http.ResponseWriter, r *http.Request) error {
 	actor := currentAccount(r)
@@ -454,6 +483,9 @@ func (s *app) accountRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/session/login", route(s.login))
 	mux.Handle("POST /api/session/logout", route(s.logout))
 	mux.Handle("PUT /api/session/password", s.private(s.updateAccount))
+	mux.Handle("PUT /api/session/preferences", s.private(s.preferences))
+	mux.Handle("GET /api/admin/settings", s.private(s.serverSettings))
+	mux.Handle("PUT /api/admin/settings", s.private(s.serverSettings))
 	mux.Handle("GET /api/accounts", s.private(s.accounts))
 	mux.Handle("POST /api/accounts", s.private(s.addAccount))
 	mux.Handle("PUT /api/accounts/{id}", s.private(s.updateAccount))

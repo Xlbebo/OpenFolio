@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -181,7 +182,8 @@ func (p project) refs() map[string]bool {
 type library struct {
 	db           *sql.DB
 	root         string
-	processors   chan struct{}
+	processors   mediaPool
+	settingsMu   sync.Mutex
 	reservations reservations
 }
 
@@ -214,12 +216,19 @@ func openLibrary(directory string) (*library, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	lib := &library{db: db, root: root, processors: make(chan struct{}, 2)}
-	if _, err = db.Exec(schema + accountSchema); err == nil {
+	lib := &library{db: db, root: root}
+	if _, err = db.Exec(schema + accountSchema + settingsSchema); err == nil {
 		err = lib.seed()
 	}
 	if err == nil {
 		err = lib.indexUsage()
+	}
+	if err == nil {
+		var c serverConfig
+		c, err = configuration(db)
+		if err == nil {
+			lib.processors.configure(c)
+		}
 	}
 	if err != nil {
 		db.Close()

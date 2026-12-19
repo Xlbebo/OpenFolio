@@ -32,7 +32,8 @@ async function test(){
     assert.equal(await admin.locator('.card').count(),1);
     assert.equal((await user.request.get(origin+'/api/projects')).status(),401);
     assert.equal((await user.request.get(origin+'/preview/alta/')).status(),401);
-    await admin.click('.people-link');
+    await admin.click('.settings-link');
+    await admin.click('.settings-menu a[href="#settings/users"]');
     await admin.click('[data-act=add-person]');
     await admin.fill('#modal [name=name]','Ирина Лебедева');
     await admin.fill('#modal [name=email]','photographer@example.test');
@@ -48,7 +49,8 @@ async function test(){
     await user.fill('#login [name=password]','photographer-test');
     await submit(user);
     await user.waitForSelector('.create-first');
-    assert.equal(await user.locator('.people-link').count(),0);
+    assert.equal((await user.request.get(origin+'/api/admin/settings')).status(),403);
+    assert.equal((await user.request.put(origin+'/api/admin/settings',{data:{}})).status(),403);
     assert.equal((await user.request.get(origin+'/api/accounts')).status(),403);
     for(const suffix of ['/api/projects/alta','/api/projects/alta/access','/api/projects/alta/stats','/api/projects/alta/comments','/preview/alta/','/preview/alta/archive','/preview/alta/files/241/original']) {
       assert.equal((await user.request.get(origin+suffix)).status(),404);

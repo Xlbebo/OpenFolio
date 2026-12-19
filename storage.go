@@ -118,10 +118,17 @@ func (l *library) reserve(owner string, size int64) (func(), error) {
 	if err := checkQuota(l.db, owner, size+r.pending[owner]); err != nil {
 		return nil, err
 	}
-	free := freeSpace(l.root)
+	c, err := configuration(l.db)
+	if err != nil {
+		return nil, err
+	}
+	_, free := diskSpace(l.root)
 	if free >= 0 {
 		for _, n := range r.pending {
 			free -= n
+		}
+		if size > free-c.Reserve && c.Reserve > 0 {
+			return nil, problem{507, "reserve_reached"}
 		}
 		if size > free {
 			return nil, problem{507, "disk"}
@@ -153,6 +160,9 @@ func (l *library) storeAsset(owner, project, id string, a asset) error {
 	if err = checkQuota(tx, owner, size); err != nil {
 		return err
 	}
+	if err = l.checkFree(tx); err != nil {
+		return err
+	}
 	if err = insertAsset(tx, project, id, a); err != nil {
 		return err
 	}
@@ -160,4 +170,17 @@ func (l *library) storeAsset(owner, project, id string, a asset) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// Derivatives are already on disk at commit time, so do not subtract them again.
+func (l *library) checkFree(db queryRow) error {
+	c, err := configuration(db)
+	if err != nil {
+		return err
+	}
+	_, free := diskSpace(l.root)
+	if c.Reserve > 0 && free < c.Reserve {
+		return problem{507, "reserve_reached"}
+	}
+	return nil
 }

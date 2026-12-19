@@ -42,6 +42,9 @@ function notify(text) {
 }
 function message(code) {
   return ({
+    settings_conflict:t('Настройки изменились в другой вкладке. Обновите страницу.','Settings changed in another tab. Please reload.'),
+    reserve:t('Резерв должен быть меньше объёма диска.','The reserve must be smaller than the disk.'),
+    reserve_reached:t('На диске осталось только резервное место. Обратитесь к администратору.','The disk has reached its reserve. Contact the administrator.'),
     link_password:t('Пароль для галереи должен содержать не менее 4 символов.','Use at least 4 characters for gallery passwords.'),
     playback:t('Не удалось подготовить копию видео. Проверьте FFmpeg с libx264 и место на диске.','Could not prepare the video. Check FFmpeg with libx264 and available disk space.'),
     sign_in:t('Сеанс завершён. Войдите снова.','Your session expired. Sign in again.'),
@@ -153,19 +156,20 @@ function askName(label,initial,action,submit,max=80) {
 function renderHeader() {
   document.documentElement.lang=t('ru','en');
   document.title=(draft?draft.name:t('Проекты','Projects'))+' — Polka';
-  const lang=`<button class="locale" data-act="locale" ${attrs(t('Switch to English','Переключить на русский'))}>${t('EN','RU')}</button>`;
   topbar.className=draft?'editor-header':'home-header';
   if (!draft) {
-    topbar.innerHTML=brand()+`<div class="account-links">${lang}
-      ${account.admin?`<a class="people-link" href="#users" ${attrs(t('Пользователи','Users'))}>${icon('users')}<span>${t('Пользователи','Users')}</span></a>`:''}
-      <a class="avatar" href="#account" ${attrs(t('Мой аккаунт','My account'))}>${initials(account)}</a></div>`;
+    const inSettings=!!settingsPage(location.hash.slice(1));
+    topbar.innerHTML=brand()+`<div class="account-links">
+      ${inSettings?`<a class="settings-link" href="#">${icon('back')}${t('Проекты','Projects')}</a>`:
+        `<a class="settings-link" href="#settings" ${attrs(t('Настройки','Settings'))}>${icon('design')}${t('Настройки','Settings')}</a>`}
+      <a class="avatar" href="#settings/profile" ${attrs(t('Мой профиль','My profile'))}>${initials(account)}</a></div>`;
     return;
   }
   const tabs=[['files',t('Материалы','Media')],['design',t('Оформление','Design')],['notes',t('Обратная связь','Feedback')],['stats',t('Статистика','Statistics')]];
   topbar.innerHTML=`<div class="trail">${brand()}<a class="back icon" href="#" ${attrs(t('Проекты','Projects'))}>${icon('back')}</a>
     <button id="title" data-act="rename"><span>${esc(draft.name)}</span>${icon('edit')}</button></div>
     <nav>${tabs.map(([id,text])=>`<button data-tab="${id}" aria-pressed="${tab===id}">${icon(id)}${text}</button>`).join('')}</nav>
-    <div class="head-actions"><button id="state" data-act="retry"></button>${lang}
+    <div class="head-actions"><button id="state" data-act="retry"></button>
       ${ib('access','link',t('Ссылка на галерею','Gallery link'),'id="live" hidden')}
       <button id="publish" class="primary" data-act="access"></button></div>`;
   status();
@@ -186,10 +190,12 @@ async function home(ticket) {
   space.innerHTML=`<section class="library"><div class="library-title"><h1>${t('Проекты','Projects')} <sup>${projects.length}</sup></h1>
     <button class="primary" data-act="create">${icon('plus')}${t('Новый проект','New project')}</button></div>
     ${projects.length?`<div class="cards">${projects.map(card).join('')}</div>`:`<button class="create-first" data-act="create">${icon('plus')}${t('Создать первую галерею','Create your first gallery')}</button>`}
-    <a class="quota-line" href="#account">${icon('drive')}${usageText(account)}</a></section>`;
+    <a class="quota-line" href="#settings/profile">${icon('drive')}${usageText(account)}</a></section>`;
 }
 
 async function route() {
+  if (leavingSettings()) return;
+  if (space.classList.contains('preferences')) $('#toast').hidden=true;
   const ticket=++navigation;
   if (busy) {
     history.replaceState(null,'','#'+draft.id);
@@ -206,7 +212,9 @@ async function route() {
     if (ticket!==navigation) return;
     account=session.account;
     if (!account) {draft=null;renderLogin(session.setup);return;}
-    const settings=id==='account' || (id==='users' && account.admin);
+    if (account.language) english=account.language==='en';
+    account.available=session.available;
+    const settings=settingsPage(id);
     const next=id && !settings?await api('/api/projects/'+encodeURIComponent(id)):null;
     if (ticket!==navigation) return;
     draft=next;
@@ -216,7 +224,7 @@ async function route() {
     previewObserver.disconnect();
     tab=draft?.items.length?'design':'files';
     renderHeader();
-    if (settings) await renderAccount(id,session.free,ticket);
+    if (settings) await renderSettings(settings,ticket);
     else if (draft) renderTab();
     else await home(ticket);
   } catch(e) {
@@ -356,13 +364,11 @@ const actions={
     renderHeader();
     if (tab==='design') sendStyle();
   },100),
-  locale:async()=>{
-    if (busy) return;
-    await flush();
+  locale:()=>{
+    // Before sign-in the language is local to this browser.
     english=!english;
     localStorage.setItem('polka.studio.locale',t('ru','en'));
-    if (!draft) return route();
-    renderHeader();renderTab();
+    route();
   },
   retry:()=>flush(),
   refresh:()=>tab==='stats'?renderStats():renderComments(),
@@ -389,7 +395,7 @@ modal.addEventListener('click',e=>{
 window.addEventListener('hashchange',route);
 window.addEventListener('DOMContentLoaded',route);
 window.addEventListener('beforeunload',event=>{
-  if (busy || revision!==saved) { event.preventDefault(); event.returnValue=true; }
+  if (busy || revision!==saved || settingsDraft) { event.preventDefault(); event.returnValue=true; }
 });
 document.addEventListener('visibilitychange',()=>{
   if (document.hidden) flush().catch(report);

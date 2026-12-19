@@ -58,7 +58,7 @@ func writePreview(file string, img image.Image, quality int, transparent bool) e
 	}
 	return err
 }
-func makeImage(src, dir, id string, a *asset) error {
+func makeImage(src, dir, id string, a *asset, options imageOptions) error {
 	f, err := os.Open(src)
 	if err != nil {
 		return err
@@ -91,16 +91,16 @@ func makeImage(src, dir, id string, a *asset) error {
 	}
 	a.Large = id + ".large" + ext
 	a.Preview = id + ext
-	if max(a.Width, a.Height) > 2400 {
-		img = imaging.Fit(img, 2400, 2400, imaging.Lanczos)
+	if max(a.Width, a.Height) > options.Preview {
+		img = imaging.Fit(img, options.Preview, options.Preview, imaging.Lanczos)
 	}
-	if err = writePreview(filepath.Join(dir, a.Large), img, 90, transparent); err != nil {
+	if err = writePreview(filepath.Join(dir, a.Large), img, options.PreviewQuality, transparent); err != nil {
 		return err
 	}
-	if max(a.Width, a.Height) > 840 {
-		img = imaging.Fit(img, 840, 840, imaging.Lanczos)
+	if max(a.Width, a.Height) > options.Thumbnail {
+		img = imaging.Fit(img, options.Thumbnail, options.Thumbnail, imaging.Lanczos)
 	}
-	return writePreview(filepath.Join(dir, a.Preview), img, 84, transparent)
+	return writePreview(filepath.Join(dir, a.Preview), img, options.ThumbnailQuality, transparent)
 }
 
 func makeVideo(ctx context.Context, src, dir, id string, a *asset, ext string) error {
@@ -208,17 +208,16 @@ func (l *library) upload(r *http.Request, key string) (publicAsset, error) {
 	if err != nil {
 		return result, err
 	}
-	select {
-	case l.processors <- struct{}{}:
-		defer func() { <-l.processors }()
-	case <-r.Context().Done():
-		return result, r.Context().Err()
+	options, err := l.processors.acquire(r.Context())
+	if err != nil {
+		return result, err
 	}
+	defer l.processors.release()
 	ext := strings.ToLower(path.Ext(a.File))
 	if oneOf(ext, ".mp4", ".m4v", ".webm") {
 		err = makeVideo(r.Context(), src, tmp, id, &a, ext)
 	} else {
-		err = makeImage(src, tmp, id, &a)
+		err = makeImage(src, tmp, id, &a, options)
 	}
 	if err != nil {
 		return result, err
