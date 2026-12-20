@@ -111,7 +111,7 @@
 .person-form,.access-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .person-form>.muted{margin-top:-11px;overflow-wrap:anywhere}
 .person-form .field{gap:6px}
-.allocation{background:#f5f5f6;padding:17px 18px;border-radius:13px}
+.allocation{background:var(--soft);padding:17px 18px;border-radius:13px}
 .allocation h3{font-size:14px;letter-spacing:-.025em;font-weight:500}
 .capacity-track,.allowance-track{overflow:hidden;display:flex;height:10px;border-radius:5px;background:#e6e8eb;margin:13px 0}
 .capacity-track i{flex-basis:0}
@@ -120,7 +120,7 @@
 .quota-field{font-weight:470;border-top:1px solid #dedfe2;padding-top:13px;margin-top:12px}
 .allocation .unit-field{width:164px}
 .allowance-track{height:5px;margin:9px 0 11px}
-.allowance-track i{background:#f4512c;transition:width .25s var(--ease)}
+.allowance-track i{background:#b5814e;transition:width .25s var(--ease)}
 .allowance-value{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:13px;margin-top:13px;font-weight:460}
 .allowance-value span{color:var(--muted);font-weight:400}
 #allowance small{display:block;line-height:1.43;color:#64666a;font-size:12px}
@@ -142,7 +142,7 @@
   .mobile-settings svg{width:16px}
   .mobile-settings svg:last-of-type{width:15px}
   .mobile-settings select{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:16px}
-  .mobile-settings:focus-within{outline:2px solid #3584ee;outline-offset:3px;border-radius:5px}
+  .mobile-settings:focus-within{outline:2px solid #6b635b;outline-offset:3px;border-radius:5px}
   #preferences{font-size:14px;max-width:none}
   .settings-title{margin-bottom:26px;min-height:38px}
   .settings-title h1{font-size:clamp(26px,7.5vw,36px)}

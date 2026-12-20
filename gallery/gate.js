@@ -75,6 +75,7 @@ const galleryAccess = (() => {
     try {
       const status=await fetch('access',{cache:'no-store'});
       if ([401,404,410].includes(status.status)) {location.reload();return;}
+      if (status.status===403){location.reload();return;}
       if (!status.ok) throw Error();
       const {downloadRequired}=await status.json();
       if (!downloadRequired) {link.click();return;}

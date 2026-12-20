@@ -5,11 +5,11 @@ const { join } = require('node:path');
 const { once } = require('node:events');
 
 module.exports = async function runServer() {
-  const root = mkdtempSync(join(tmpdir(), 'polka-test-'));
-  const server = spawn('./bin/polka', ['-port', '0', '-data', root], {stdio:['ignore','pipe','inherit']});
+  const root = mkdtempSync(join(tmpdir(), 'openfolio-test-'));
+  const server = spawn('./bin/openfolio', ['-port', '0', '-data', root], {stdio:['ignore','pipe','inherit']});
   const first = await Promise.race([
     once(server.stdout, 'data'),
-    once(server, 'exit').then(()=>{throw Error('Polka failed to start');})
+    once(server, 'exit').then(()=>{throw Error('OpenFolio failed to start');})
   ]);
   return {
     root,

@@ -14,6 +14,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -27,7 +28,7 @@ import (
 	"github.com/google/uuid"
 )
 
-//go:embed gallery
+//go:embed gallery assets/fullOpenFolio.svg assets/emblemOpenFolio.svg
 var bundle embed.FS
 
 //go:embed demo.json
@@ -42,7 +43,11 @@ func (p problem) Error() string { return p.code }
 
 var invalid = problem{400, "invalid"}
 
+const version = "0.2.0"
+
 type app struct {
+	origin  string
+	traffic activityTracker
 	*library
 	page        string
 	demo        map[string]string
@@ -102,17 +107,44 @@ type route func(http.ResponseWriter, *http.Request) error
 type response struct {
 	http.ResponseWriter
 	started bool
+	status  int
+	written int64
+	failed  bool
+	finish  func()
 }
 
-func (w *response) WriteHeader(code int)        { w.started = true; w.ResponseWriter.WriteHeader(code) }
-func (w *response) Write(b []byte) (int, error) { w.started = true; return w.ResponseWriter.Write(b) }
+func (w *response) WriteHeader(code int) {
+	if w.started {
+		return
+	}
+	w.status = code
+	w.started = true
+	w.ResponseWriter.WriteHeader(code)
+}
+func (w *response) Write(b []byte) (int, error) {
+	if !w.started {
+		w.WriteHeader(200)
+	}
+	n, err := w.ResponseWriter.Write(b)
+	w.written += int64(n)
+	if err != nil {
+		w.failed = true
+	}
+	return n, err
+}
 func (fn route) ServeHTTP(out http.ResponseWriter, r *http.Request) {
-	w := &response{out, false}
+	w := &response{ResponseWriter: out}
+	defer func() {
+		if w.finish != nil {
+			w.finish()
+		}
+	}()
 	err := fn(w, r)
 	if err == nil {
 		return
 	}
 	if w.started {
+		w.failed = true
 		panic(http.ErrAbortHandler)
 	}
 	var p problem
@@ -130,6 +162,7 @@ func (s *app) handler() http.Handler {
 	mux.Handle("GET /", route(s.static))
 	mux.Handle("GET /archive", route(s.demoZip))
 	mux.Handle("POST /comments", route(s.demoComment))
+	mux.Handle("GET /api/links", s.private(s.links))
 	mux.Handle("GET /api/projects", s.private(s.projects))
 	mux.Handle("POST /api/projects", s.private(s.projects))
 	mux.Handle("GET /api/projects/{key}", s.private(s.projects))
@@ -153,6 +186,9 @@ func (s *app) handler() http.Handler {
 		mux.Handle("GET "+prefix+"{key}/files/{asset}/{kind}", guard(func(w http.ResponseWriter, r *http.Request) error { return s.serveAsset(w, r, live) }))
 	}
 	mux.Handle("POST /g/{key}/comments", s.protect(func(w http.ResponseWriter, r *http.Request) error {
+		if authorizedLink(r).gallery.FeedbackOff {
+			return problem{403, "disabled"}
+		}
 		var c comment
 		if err := readJSON(r, &c, 16384); err != nil {
 			return err
@@ -169,7 +205,17 @@ func (s *app) handler() http.Handler {
 			host = h
 		}
 		origin := r.Header.Get("Origin")
-		if !oneOf(host, "127.0.0.1", "localhost") || (origin != "" && origin != "http://"+r.Host && r.Method != "GET" && r.Method != "HEAD") {
+		local := oneOf(host, "127.0.0.1", "localhost")
+		expected := "http://" + r.Host
+		if !local {
+			expected = "https://" + r.Host
+			if s.publicOrigin() != expected {
+				http.Error(w, "Forbidden", 403)
+				return
+			}
+			r.URL.Scheme = "https"
+		}
+		if origin != "" && origin != expected && r.Method != "GET" && r.Method != "HEAD" {
 			http.Error(w, "Forbidden", 403)
 			return
 		}
@@ -189,7 +235,14 @@ func (s *app) static(w http.ResponseWriter, r *http.Request) error {
 	if name == "/" || name == "/studio/" {
 		name += "index.html"
 	}
-	b, err := bundle.ReadFile("gallery" + name)
+	file := "gallery" + name
+	if name == "/studio/mark.svg" {
+		file = "assets/emblemOpenFolio.svg"
+	}
+	if name == "/studio/logo.svg" {
+		file = "assets/fullOpenFolio.svg"
+	}
+	b, err := bundle.ReadFile(file)
 	if err != nil {
 		return sql.ErrNoRows
 	}
@@ -247,7 +300,7 @@ func (s *app) projects(w http.ResponseWriter, r *http.Request) error {
 	}
 	if r.Method == "PUT" {
 		action = "save"
-	} else if !oneOf(action, "publish", "unpublish", "access") {
+	} else if !oneOf(action, "publish", "unpublish", "access", "share", "revoke") {
 		return sql.ErrNoRows
 	}
 	plan, err := s.preparePublication(r, key, action, body.Version, body.Access)
@@ -257,6 +310,12 @@ func (s *app) projects(w http.ResponseWriter, r *http.Request) error {
 	meta, err := s.change(key, action, body.Version, body.project, plan)
 	if err != nil {
 		return err
+	}
+	if plan != nil && action != "revoke" {
+		return respond(w, 200, struct {
+			metadata
+			Address string `json:"address"`
+		}{meta, plan.after.slug})
 	}
 	return respond(w, 200, meta)
 }
@@ -273,7 +332,7 @@ func (s *app) gallery(w http.ResponseWriter, r *http.Request, live bool) error {
 	if p.Style.Title == "" {
 		p.Style.Title = p.Name
 	}
-	if live && authorizedLink(r).policy.downloading != "" {
+	if live && authorizedLink(r).policy.restricted() {
 		for id, a := range p.Assets {
 			if a.Kind == "video" {
 				a.Playback = strings.TrimSuffix(a.Original, "original") + "watch"
@@ -282,7 +341,7 @@ func (s *app) gallery(w http.ResponseWriter, r *http.Request, live bool) error {
 		}
 	}
 	// Never expose draft metadata, internal identifiers or unrelated assets.
-	payload := map[string]any{"id": key, "base": r.URL.Path, "name": p.Style.Title, "preview": !live,
+	payload := map[string]any{"feedbackOff": p.FeedbackOff, "blocked": live && authorizedLink(r).policy.blocked, "id": key, "base": r.URL.Path, "name": p.Style.Title, "preview": !live,
 		"items": p.Items, "folders": p.Folders, "style": p.Style, "assets": p.Assets}
 	data, err := json.Marshal(payload)
 	if err != nil {
@@ -377,7 +436,14 @@ func run() error {
 	port := flag.Int("port", 4173, "local port, zero selects an available port")
 	data := flag.String("data", ".private", "local storage directory")
 	launch := flag.Bool("open", false, "open the local studio")
+	external := flag.String("origin", "", "external HTTPS origin forwarded by a local reverse proxy")
 	flag.Parse()
+	if *external != "" {
+		u, e := url.Parse(*external)
+		if e != nil || u.Scheme != "https" || u.Host == "" || *external != "https://"+u.Host {
+			return fmt.Errorf("expected -origin https://gallery.example.com")
+		}
+	}
 	addr := fmt.Sprintf("127.0.0.1:%d", *port)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil && *launch && errors.Is(err, syscall.EADDRINUSE) {
@@ -385,7 +451,7 @@ func run() error {
 		check, e := client.Get("http://" + addr + "/studio/mark.svg")
 		if e == nil {
 			defer check.Body.Close()
-			expected, _ := bundle.ReadFile("gallery/studio/mark.svg")
+			expected, _ := bundle.ReadFile("assets/emblemOpenFolio.svg")
 			got, _ := io.ReadAll(io.LimitReader(check.Body, 4096))
 			if bytes.Equal(got, expected) {
 				openBrowser("http://" + addr + "/studio/")
@@ -402,6 +468,7 @@ func run() error {
 		return err
 	}
 	defer app.db.Close()
+	app.origin = *external
 	server := &http.Server{Handler: app.handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

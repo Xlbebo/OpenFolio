@@ -1,10 +1,10 @@
 {
-  "name": "polka-panorama",
+  "name": "openfolio-panorama",
   "private": true,
   "scripts": {
-    "build": "mkdir -p bin && PATH=\"$PWD/.tools/go/bin:$PATH\" go build -o bin/polka .",
-    "start": "npm run build && ./bin/polka",
-    "test": "PATH=\"$PWD/.tools/go/bin:$PATH\" go test ./... && npm run build && node tests/gallery.cjs && node tests/studio.cjs && node tests/interactions.cjs && node tests/accounts.cjs && node tests/access.cjs && node tests/settings.cjs",
+    "build": "mkdir -p bin && PATH=\"$PWD/.tools/go/bin:$PATH\" go build -o bin/openfolio .",
+    "start": "npm run build && ./bin/openfolio",
+    "test": "PATH=\"$PWD/.tools/go/bin:$PATH\" go test ./... && npm run build && node tests/gallery.cjs && node tests/studio.cjs && node tests/interactions.cjs && node tests/accounts.cjs && node tests/access.cjs && node tests/settings.cjs && node tests/openfolio.cjs",
     "test:batch": "npm run build && node tests/batch.cjs"
   },
   "devDependencies": {

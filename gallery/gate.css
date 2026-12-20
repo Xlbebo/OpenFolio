@@ -1,23 +1,23 @@
-html[data-gate]{color:#141516;background:#fff;font:16px/1.45 "Helvetica Neue",Arial,sans-serif}
+html[data-gate]{color:#0f0e0d;background:#f7f4f0;font:16px/1.45 Rubik,Arial,sans-serif}
 html[data-gate] body{min-height:100dvh;margin:0;display:grid;place-items:center}
 #accessGate,#downloadGate{width:min(360px,calc(100vw - 48px));letter-spacing:-.02em}
 #accessGate{margin:40px 0 clamp(40px,12vh,116px)}
 #downloadGate{position:fixed;inset:0;margin:auto;padding:0;border:none;width:min(404px,calc(100vw - 32px));border-radius:22px;background:#fff;color:#161719;box-shadow:0 12px 64px #0002}
 #downloadGate::backdrop{background:#090a0d4d;backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
 #downloadGate .gate-form{padding:30px 26px 26px}
-.gate-form{position:relative;text-align:left;font:15px/1.45 "Helvetica Neue",Arial,sans-serif;letter-spacing:-.02em;margin:0}
+.gate-form{position:relative;text-align:left;font:15px/1.45 Rubik,Arial,sans-serif;letter-spacing:-.02em;margin:0}
 .gate-form>svg{margin:0 0 30px;width:29px;height:29px;display:block}
-.gate-form h1{display:block;text-shadow:none;font:500 32px/1.05 "Helvetica Neue",Arial,sans-serif;letter-spacing:-.055em;margin:0 0 13px;color:inherit}
+.gate-form h1{display:block;text-shadow:none;font:500 32px/1.05 Rubik,Arial,sans-serif;letter-spacing:-.055em;margin:0 0 13px;color:inherit}
 #downloadGate h1{font-size:25px;padding-right:24px}
 .gate-form p{margin:0;color:#686a6f;font:inherit;line-height:1.45}
 .gate-form .gate-input{position:relative;margin:24px 0 0}
-.gate-form input{appearance:none;box-sizing:border-box;font:inherit;font-size:16px;letter-spacing:inherit;padding:0 48px 0 15px;border-radius:12px;width:100%;height:50px;background:#f6f6f7;color:#141516;border:1px solid #e6e7ea;outline:none}
+.gate-form input{appearance:none;box-sizing:border-box;font:inherit;font-size:16px;letter-spacing:inherit;padding:0 48px 0 15px;border-radius:14px;width:100%;height:50px;background:#f6f6f7;color:#141516;border:1px solid #e6e7ea;outline:none}
 .gate-form input:focus{border-color:#717379;box-shadow:0 0 0 3px #0000000a}
 .gate-form button{border:0;display:grid;place-items:center;cursor:pointer;background:transparent;color:inherit;font:inherit;font-weight:500;letter-spacing:inherit;padding:0}
 .gate-form .dismiss,.gate-form .reveal{position:absolute;top:3px;right:3px;width:44px;height:44px;color:#686a6f}
 .gate-form .dismiss{top:20px;right:14px}
 .gate-form .reveal[aria-pressed=true]{color:#131415}
-.gate-form .continue{margin-top:12px;background:#18191b;color:white;width:100%;height:50px;border-radius:12px}
+.gate-form .continue{margin-top:12px;background:#0f0e0d;color:#f7f4f0;width:100%;height:50px;border-radius:14px}
 .gate-form button:active{scale:.985}
 .gate-form button:disabled{opacity:.55}
 .gate-form [role=alert]:not(:empty){font-size:14px;color:#843c29;margin-top:12px}

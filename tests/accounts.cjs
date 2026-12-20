@@ -52,6 +52,7 @@ async function test(){
     assert.equal((await user.request.get(origin+'/api/admin/settings')).status(),403);
     assert.equal((await user.request.put(origin+'/api/admin/settings',{data:{}})).status(),403);
     assert.equal((await user.request.get(origin+'/api/accounts')).status(),403);
+    assert.deepEqual(await (await user.request.get(origin+'/api/links')).json(),[]);
     for(const suffix of ['/api/projects/alta','/api/projects/alta/access','/api/projects/alta/stats','/api/projects/alta/comments','/preview/alta/','/preview/alta/archive','/preview/alta/files/241/original']) {
       assert.equal((await user.request.get(origin+suffix)).status(),404);
     }
@@ -77,7 +78,7 @@ async function test(){
     assert.match(await user.locator('#modal').textContent(),/Недостаточно места/);
     await user.click('#modal [data-act=close]');
     await user.click('.back');
-    await user.click('.avatar');
+    await user.click('.settings-link');
     await user.waitForSelector('.usage');
     await screenshot(user,'profile');
     const other=await browser.newContext();

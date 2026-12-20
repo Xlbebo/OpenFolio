@@ -17,7 +17,7 @@ function settingsPage(hash) {
   if (hash==='users') return account.admin?'users':'profile';
   if (hash!=='settings' && !hash.startsWith('settings/')) return '';
   const tab=hash.split('/')[1];
-  return !account.admin?'profile':settingsPages().some(([id])=>tab===id)?tab:'storage';
+  return !account.admin?'profile':settingsPages().some(([id])=>tab===id)?tab:'profile';
 }
 const personInfo=a=>`<div class="person"><span class="avatar">${initials(a)}</span><div>
   <h3>${esc(a.name)}</h3><span class="muted">${esc(a.email)}</span></div></div>`;
@@ -28,31 +28,18 @@ let settingsDraft;
 async function renderSettings(id,ticket) {
   const pages=settingsPages().slice(0,account.admin?5:1);
   const title=pages.find(([key])=>key===id)[2];
-  document.title=title+' — Polka';
+  document.title=title+' — OpenFolio';
   const label=t('Настройки','Settings');
   const nav=pages.map(([key,symbol,text],i)=>`${i===1?`<h3>${t('Администрирование','Administration')}</h3>`:''}
     <a href="#settings/${key}" ${id===key?'aria-current="page"':''}>${icon(symbol)}${text}</a>`).join('');
-  const previous=space.querySelector('.settings-menu');
-  if (previous && previous.dataset.account===account.id && previous.lang===t('ru','en')){
-    for (const a of previous.querySelectorAll('a')) {
-      if (a.hash==='#settings/'+id) a.setAttribute('aria-current','page');
-      else a.removeAttribute('aria-current');
-    }
-    const picker=$('#settingsPicker');
-    if (picker) picker.value=id;
-    $('#preferences').innerHTML='';
-  } else {
-    space.className='preferences';
-    space.innerHTML=`<div class="settings-layout">
-      <aside class="settings-menu" data-account="${account.id}" lang="${t('ru','en')}">
-        <h2>${label}</h2><div role="navigation" aria-label="${label}">${nav}</div>
-        ${account.admin?`<label class="mobile-settings">${icon('design')}${label}${icon('down')}
-          <select id="settingsPicker" aria-label="${label}">${pages.map(([key,,name])=>`<option value="${key}" ${id===key?'selected':''}>${name}</option>`).join('')}</select>
-        </label>`:''}
-      </aside>
-      <section id="preferences"></section></div>`;
-    if ($('#settingsPicker')) $('#settingsPicker').onchange=e=>location.hash='settings/'+e.target.value;
-  }
+  space.className='preferences';
+  if(account.admin)$('#subnav').innerHTML=`<aside class="settings-menu"><div role="navigation" aria-label="${label}">${nav}</div></aside>`;
+  space.innerHTML=`<div class="settings-layout">
+    ${account.admin?`<label class="mobile-settings">${icon('settings')}${label}${icon('down')}
+      <select id="settingsPicker" aria-label="${label}">${pages.map(([key,,name])=>`<option value="${key}" ${id===key?'selected':''}>${name}</option>`).join('')}</select>
+    </label>`:''}
+    <section id="preferences"></section></div>`;
+  if ($('#settingsPicker')) $('#settingsPicker').onchange=e=>location.hash='settings/'+e.target.value;
   space.scrollTop=0;
   const panel=$('#preferences');
   panel.setAttribute('aria-busy','true');
@@ -112,7 +99,7 @@ function serverPanel({system,config}){
     [t('Оперативная память','Memory'),system.memory>0?bytes(system.memory):t('Нет данных','Unavailable')],
     [t('Видеофайлы','Video support'),tools?t('FFmpeg и ffprobe доступны','FFmpeg and ffprobe available'):t('Не установлен ','Missing ')+[!system.ffmpeg?'FFmpeg':'',!system.ffprobe?'ffprobe':''].filter(Boolean).join(', ')],
     [t('Каталог данных','Data directory'),`<code>${esc(system.path)}</code>`],
-    [t('Доступ','Network access'),t('Только этот компьютер','This computer only')]
+    [t('Доступ','Network access'),`<span id="currentOrigin">${esc(account.origin)||t('Только этот компьютер','This computer only')}</span>`]
   ];
   const workers=`<select aria-label="${t('Одновременная обработка','Concurrent jobs')}" name="workers">${[1,2,3,4].map(n=>`<option value="${n}" ${n===config.workers?'selected':''}>${n}</option>`).join('')}</select>`;
   const reserve=`<label class="unit-field"><input type="number" name="reserve" min="0" step="any" required inputmode="decimal" aria-label="${t('Резерв','Reserve')}" value="${config.reserve/GB}"><span>${t('ГиБ','GiB')}</span></label>`;
@@ -120,8 +107,21 @@ function serverPanel({system,config}){
     <dl>${hardware.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     ${!tools?`<p class="muted">${t('Чтобы загружать видео, установите оба инструмента и добавьте их в PATH.','Install both tools and add them to PATH to upload videos.')}</p>`:''}
   </section>
+  <section class="pref-section"><h2>${t('Домен','Domain')}</h2>
+    ${system.originOverride?`<p class="muted">${t('Адрес задан параметром запуска -origin.','The public address is set by the -origin flag.')}</p>`:`
+      <label class="field">${t('Адрес для публичных ссылок','Public link domain')}
+        <input name="domain" inputmode="url" autocomplete="off" autocapitalize="off" maxlength="253" spellcheck="false" value="${esc(config.domain)}" placeholder="photos.example.com"></label>
+      <p class="settings-note">${t('Оставьте поле пустым для работы на этом компьютере. При смене домена старые ссылки перестанут открываться.','Leave blank for local use. Changing domains will break links to the old address.')}</p>
+      <details class="domain-help"><summary>${t('Как подключить домен','Connect a domain')}${icon('down')}</summary>
+        <ol><li>${t('В DNS добавьте запись A для своего домена с публичным IP сервера.','Create an A record pointing to your server’s public IP.')}</li>
+          <li>${t('Направьте порты 80 и 443 на Caddy на том же сервере. Сохраните этот блок в Caddyfile и примените конфигурацию.','Forward ports 80 and 443 to Caddy on the same server. Apply this block in your Caddyfile.')}</li></ol>
+        <pre id="proxyExample"></pre>
+        <p>${t('Сохраните настройки и откройте кабинет по новому адресу через мобильную сеть. DNS и HTTPS настраиваются отдельно.','Save settings and open the new studio URL on a cellular connection. DNS and HTTPS require separate setup.')}</p>
+        <code id="domainCheck"></code>
+      </details>`}
+  </section>
   <section class="pref-section"><h2>${t('Ресурсы','Resources')}</h2>
-    ${prefRow(t('Резерв свободного места','Keep free'),reserve,t('Polka остановит загрузки, если они затронут резерв диска. Ноль отключает ограничение.','Polka blocks uploads that would use the reserve. Set zero to disable it.'))}
+    ${prefRow(t('Резерв свободного места','Keep free'),reserve,t('OpenFolio остановит загрузки, если они затронут резерв диска. Ноль отключает ограничение.','OpenFolio blocks uploads that would use the reserve. Set zero to disable it.'))}
     <p id="reserveNote" role="status"></p>
     ${prefRow(t('Параллельная обработка','Concurrent jobs'),workers,t('Сколько файлов можно обрабатывать одновременно. Для маломощного NAS выберите один.','Number of files processed at once. Choose one for a low-power NAS.'))}
   </section>`;
@@ -160,10 +160,11 @@ function renderConfiguration(panel,title,data,page){
   </form>`;
   const form=$('#config'),save=form.querySelector('button[type=submit]');
   const fields=[...form.querySelectorAll('select,input')];
+  const resources=fields.filter(f=>f.name!=='domain');
   let original=data.config;
   const current=()=>{
     const result={...original};
-    for (const field of fields) result[field.name]=field.name==='reserve'?Math.round(Number(field.value)*GB):Number(field.value);
+    for (const field of fields) result[field.name]=field.name==='domain'?field.value.trim().toLowerCase():field.name==='reserve'?Math.round(Number(field.value)*GB):Number(field.value);
     return result;
   };
   const fill=(field,source)=>field.value=source[field.name]/(field.name==='reserve'?GB:1);
@@ -173,9 +174,14 @@ function renderConfiguration(panel,title,data,page){
     const dirty=fields.some(f=>!f.validity.valid || next[f.name]!==original[f.name]);
     settingsDraft=dirty?hash:null;
     save.disabled=!dirty;
-    $('#useDefaults').disabled=fields.every(f=>f.validity.valid && next[f.name]===data.defaults[f.name]);
+    $('#useDefaults').disabled=resources.every(f=>f.validity.valid && next[f.name]===data.defaults[f.name]);
     form.querySelector('.inline-error').textContent='';
     if(server) {
+      if($('#proxyExample')){
+        const domain=next.domain||'photos.example.com';
+        $('#proxyExample').textContent=domain+' {\n    reverse_proxy 127.0.0.1:'+data.system.port+'\n}';
+        $('#domainCheck').textContent='https://'+domain+'/studio/';
+      }
       const low=data.system.free>=0 && next.reserve>=data.system.free && next.reserve>0;
       $('#reserveNote').textContent=low?t('Резерв исчерпает всё свободное место. Загрузки будут приостановлены.','The reserve will use all free space. Uploads will be blocked.'):'';
     }
@@ -186,7 +192,7 @@ function renderConfiguration(panel,title,data,page){
   };
   form.oninput=sync;
   form.onchange=sync;
-  $('#useDefaults').onclick=()=>{fields.forEach(field=>fill(field,data.defaults));sync();};
+  $('#useDefaults').onclick=()=>{resources.forEach(field=>fill(field,data.defaults));sync();};
   for (const b of form.querySelectorAll('[data-original]')) b.onclick=()=>{
     fill(form.elements.namedItem(b.dataset.original),data.defaults);sync();
   };
@@ -199,6 +205,10 @@ function renderConfiguration(panel,title,data,page){
       const updated=await api('/api/admin/settings','PUT',values);
       if(!form.isConnected)return;
       original=updated;
+      if(server&&!data.system.originOverride){
+        account.origin=updated.domain?'https://'+updated.domain:'';
+        $('#currentOrigin').textContent=account.origin||t('Только этот компьютер','This computer only');
+      }
       sync();
       notify(t('Настройки сохранены','Settings saved'));
     }catch(error){form.querySelector('.inline-error').textContent=message(error.message);}

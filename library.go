@@ -31,31 +31,37 @@ type item struct {
 	Folder string `json:"folder"`
 }
 type style struct {
-	Title      string `json:"title"`
-	Subtitle   string `json:"subtitle"`
-	Language   string `json:"language"`
-	Mode       string `json:"mode"`
-	Cover      string `json:"cover"`
-	Logo       string `json:"logo"`
-	Height     string `json:"height"`
-	Shade      int    `json:"shade"`
-	Focus      int    `json:"focus"`
-	Scale      int    `json:"scale"`
-	Rotation   int    `json:"rotation"`
-	Font       string `json:"font"`
-	Background string `json:"background"`
-	Gap        int    `json:"gap"`
-	Columns    int    `json:"columns"`
-	Layout     string `json:"layout"`
-	Buttons    string `json:"buttons"`
-	Author     string `json:"author"`
-	Website    string `json:"website"`
+	FontID      string `json:"fontId"`
+	HideCover   bool   `json:"hideCover"`
+	HideHeading bool   `json:"hideHeading"`
+	HideCaption bool   `json:"hideCaption"`
+	HideAuthor  bool   `json:"hideAuthor"`
+	Title       string `json:"title"`
+	Subtitle    string `json:"subtitle"`
+	Language    string `json:"language"`
+	Mode        string `json:"mode"`
+	Cover       string `json:"cover"`
+	Logo        string `json:"logo"`
+	Height      string `json:"height"`
+	Shade       int    `json:"shade"`
+	Focus       int    `json:"focus"`
+	Scale       int    `json:"scale"`
+	Rotation    int    `json:"rotation"`
+	Font        string `json:"font"`
+	Background  string `json:"background"`
+	Gap         int    `json:"gap"`
+	Columns     int    `json:"columns"`
+	Layout      string `json:"layout"`
+	Buttons     string `json:"buttons"`
+	Author      string `json:"author"`
+	Website     string `json:"website"`
 }
 type project struct {
-	Name    string   `json:"name"`
-	Items   []item   `json:"items"`
-	Folders []folder `json:"folders"`
-	Style   style    `json:"style"`
+	FeedbackOff bool     `json:"feedbackOff"`
+	Name        string   `json:"name"`
+	Items       []item   `json:"items"`
+	Folders     []folder `json:"folders"`
+	Style       style    `json:"style"`
 }
 type metadata struct {
 	Version     int     `json:"version"`
@@ -101,10 +107,13 @@ type publicAsset struct {
 
 func (a asset) public(id, base string) publicAsset {
 	prefix := base + "files/" + id + "/"
+	if a.Role == "font" {
+		return publicAsset{mediaInfo: a.mediaInfo, ID: id, Src: prefix + "font"}
+	}
 	return publicAsset{mediaInfo: a.mediaInfo, ID: id, Src: prefix + "preview", Large: prefix + "large", Original: prefix + "original", Alt: [2]string{a.File, a.File}}
 }
 func newProject(name string) project {
-	return project{Name: name, Items: []item{}, Folders: []folder{}, Style: style{Title: name, Language: "ru", Mode: "title", Height: "normal", Shade: 36, Focus: 55, Scale: 100, Font: "swiss", Background: "#ffffff", Gap: 6, Columns: 4, Layout: "mosaic", Buttons: "round"}}
+	return project{Name: name, Items: []item{}, Folders: []folder{}, Style: style{Title: name, Language: "ru", Mode: "title", Height: "normal", Shade: 36, Focus: 55, Scale: 100, Font: "rubik", Background: "#f7f4f0", Gap: 6, Columns: 4, Layout: "mosaic", Buttons: "soft"}}
 }
 func token() string {
 	var b [12]byte
@@ -129,7 +138,7 @@ func (p *project) validate(assets map[string]asset) error {
 	if p.Name == "" || !validText(p.Name, 100) || p.Items == nil || p.Folders == nil ||
 		!validText(s.Title, 240) || !validText(s.Subtitle, 240) || !validText(s.Author, 240) ||
 		!oneOf(s.Language, "ru", "en") || !oneOf(s.Mode, "title", "logo") || !oneOf(s.Height, "short", "normal", "tall") ||
-		!oneOf(s.Font, "swiss", "humanist", "serif", "mono") || !oneOf(s.Buttons, "round", "soft", "square") ||
+		!oneOf(s.Font, "rubik", "fraunces", "custom", "swiss", "humanist", "serif", "mono") || !oneOf(s.Buttons, "round", "soft", "square") ||
 		!oneOf(s.Layout, "tiles", "mosaic") || !hexColor.MatchString(s.Background) ||
 		s.Scale < 50 || s.Scale > 150 || s.Rotation < -180 || s.Rotation > 180 || s.Shade < 0 || s.Shade > 85 || s.Focus < 0 || s.Focus > 100 ||
 		s.Gap < 0 || s.Gap > 24 || s.Columns < 2 || s.Columns > 6 {
@@ -157,6 +166,9 @@ func (p *project) validate(assets map[string]asset) error {
 		}
 		ids[i.ID] = true
 	}
+	if (s.Font == "custom" && s.FontID == "") || (s.FontID != "" && assets[s.FontID].Role != "font") {
+		return invalid
+	}
 	if s.Logo != "" && assets[s.Logo].Role != "logo" {
 		return invalid
 	}
@@ -170,10 +182,13 @@ func (p project) refs() map[string]bool {
 	for _, i := range p.Items {
 		ids[i.ID] = true
 	}
-	if p.Style.Cover != "" {
+	if p.Style.Font == "custom" {
+		ids[p.Style.FontID] = true
+	}
+	if !p.Style.HideCover && p.Style.Cover != "" {
 		ids[p.Style.Cover] = true
 	}
-	if p.Style.Mode == "logo" && p.Style.Logo != "" {
+	if !p.Style.HideCover && !p.Style.HideHeading && p.Style.Mode == "logo" && p.Style.Logo != "" {
 		ids[p.Style.Logo] = true
 	}
 	return ids
@@ -217,7 +232,7 @@ func openLibrary(directory string) (*library, error) {
 	}
 	db.SetMaxOpenConns(1)
 	lib := &library{db: db, root: root}
-	if _, err = db.Exec(schema + accountSchema + settingsSchema); err == nil {
+	if _, err = db.Exec(schema + accountSchema + settingsSchema + sharingSchema + statisticsSchema); err == nil {
 		err = lib.seed()
 	}
 	if err == nil {
@@ -370,11 +385,30 @@ func (l *library) withAssets(p record, key string, live bool) (record, error) {
 	base := "/preview/" + key + "/"
 	if live {
 		base = "/g/" + key + "/"
-		if p.Style.Mode != "logo" {
+		if p.Style.HideCover {
+			p.Style.Cover = ""
+			p.Style.HideHeading = true
+			p.Style.HideCaption = true
+		}
+		if p.Style.HideAuthor {
+			p.Style.Author = ""
+			p.Style.Website = ""
+		}
+		if p.Style.HideCaption {
+			p.Style.Subtitle = ""
+		}
+		if p.Style.Font != "custom" {
+			p.Style.FontID = ""
+		}
+		if p.Style.Mode != "logo" || p.Style.HideHeading {
 			p.Style.Logo = ""
 		}
-	} else if p.Style.Logo != "" {
-		refs[p.Style.Logo] = true
+	} else {
+		for _, id := range []string{p.Style.Logo, p.Style.Cover, p.Style.FontID} {
+			if id != "" {
+				refs[id] = true
+			}
+		}
 	}
 	p.Assets = map[string]publicAsset{}
 	for id := range refs {
@@ -398,8 +432,8 @@ type summary struct {
 }
 
 func (l *library) list(owner string) ([]summary, error) {
-	rows, err := l.db.Query(`SELECT p.id,p.draft,p.version,p.live_version,p.link,p.modified,COALESCE(a.expires,0)
- FROM projects p JOIN project_owners o ON o.project=p.id LEFT JOIN link_access a ON a.project=p.id
+	rows, err := l.db.Query(`SELECT p.id,p.draft,p.version,p.live_version,p.link,p.modified,COALESCE((SELECT CASE WHEN min(expires)=0 THEN 0 ELSE max(expires) END FROM public_links WHERE project=p.id),0)
+ FROM projects p JOIN project_owners o ON o.project=p.id
  WHERE o.owner=? ORDER BY p.modified DESC,p.rowid DESC`, owner)
 	if err != nil {
 		return nil, err
@@ -446,12 +480,12 @@ func (l *library) change(key, action string, version int, p project, plan *publi
 	if version != m.Version {
 		return m, problem{409, "conflict"}
 	}
-	if err = applyAccess(tx, key, action, m, plan); err != nil {
+	if err = applyAccess(tx, key, action, &m, plan); err != nil {
 		return m, err
 	}
 	now := time.Now().Unix()
 	switch action {
-	case "access":
+	case "access", "share", "revoke":
 	// Keep the published version and its draft separate.
 	case "save":
 		assets, err := getAssets(tx, key)
@@ -476,10 +510,7 @@ func (l *library) change(key, action string, version int, p project, plan *publi
 		if len(p.Items) == 0 {
 			return m, problem{400, "empty"}
 		}
-		if m.Link == nil {
-			id := token()
-			m.Link = &id
-		}
+
 		_, err = tx.Exec("UPDATE projects SET published=draft,live_version=version,link=?,modified=? WHERE id=?", *m.Link, now, key)
 		m.LiveVersion = &m.Version
 	case "unpublish":

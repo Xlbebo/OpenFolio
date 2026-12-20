@@ -56,7 +56,7 @@
     const text = saved.notes?.[photo.id];
     if (typeof text === 'string') notes.set(photo.id, text.slice(0,1000));
   }
-  window.addEventListener('polka.layout',()=>draw());
+  window.addEventListener('openfolio.layout',()=>draw());
 
   function persist() {
     try {
@@ -78,7 +78,11 @@
     const span = btn.querySelector('span');
     if (span) span.textContent = text;
   }
+  const compact=matchMedia('(max-width:700px)');
   function setup() {
+    byId('comment').hidden=!!project.feedbackOff;
+    byId('saveFile').hidden=!!project.blocked;
+    for(const set of actionSets) set.download.hidden=!!project.blocked;
     document.documentElement.lang = t('ru','en');
     byId('caption').textContent = local(project.title);
     if (!project.style) document.title = document.querySelector('.logo').alt + ' — ' + local(project.title);
@@ -125,7 +129,7 @@
     label(control, (active ? t('Убрать из избранного ','Remove from favorites ') : t('В избранное ','Add to favorites ')) + photo.file);
   }
   function updateDownload({download, downloadLabel}) {
-    const next = likes.size ? t('Скачать выбранные','Download selected') : t('Скачать все','Download all');
+    const next = onlyLikes ? t('Скачать избранное','Download favorites') : t('Скачать','Download');
     const text = downloadLabel.firstElementChild;
     if (text.textContent === next) return;
     const before = downloadLabel.getBoundingClientRect().width;
@@ -158,21 +162,21 @@
     label(favorites, onlyLikes ? t('Вернуться к галерее','Return to gallery') : t('Избранное, ','Favorites, ') + likes.size);
   }
   function positionDock() {
-    // The in-flow controls are the trigger, even when the page loads mid-scroll.
-    const floatingVisible = actions.getBoundingClientRect().bottom <= 0;
+    const floatingVisible = compact.matches
+      ? grid.getBoundingClientRect().top < innerHeight-36
+      : actions.getBoundingClientRect().bottom <= 0;
+    actions.inert=compact.matches||floatingVisible;
     if (floatingVisible === dock.classList.contains('shown')) return;
     const focused = document.activeElement;
     const previous = floatingVisible ? actions : floating;
     const next = floatingVisible ? floating : actions;
     const index = [...previous.children].indexOf(focused);
     dock.classList.toggle('shown',floatingVisible);
-    actions.inert = floatingVisible;
     dock.inert = !floatingVisible;
     if (index >= 0) next.children[index].focus({preventScroll:true});
   }
   function paintDock() {
     actionSets.forEach(paintActions);
-
   }
   function like(photo, control) {
     if (likes.has(photo.id)) likes.delete(photo.id);
@@ -258,7 +262,7 @@
       byId('back').hidden = !onlyLikes;
     }
     for (const set of actionSets) {
-      set.download.disabled = !photos.length;
+      set.download.disabled = !photos.length || (onlyLikes && !likes.size);
       set.favorites.disabled = !photos.length;
     }
     buttons.forEach((btn, id) => btn.setAttribute('aria-pressed',String(!onlyLikes && id === folder)));
@@ -284,14 +288,15 @@
     galleryAccess(event.currentTarget.cloneNode(false));
   };
   function downloadArchive(event) {
-    const list = likes.size ? selected() : photos;
-    const kind = likes.size ? 'favorites' : 'all';
+    if (project.blocked || (onlyLikes&&!likes.size)) return;
+    const list = onlyLikes ? selected() : photos;
+    const kind = onlyLikes ? 'favorites' : 'all';
     const params = new URLSearchParams({files:list.map(p=>p.file).join(','),type:kind});
     if (!folders.length) params.set('flat','1');
     const link = el('a');
     if (project.base) {
       params.delete('files');
-      if (likes.size) params.set('ids',list.map(p=>p.id).join(','));
+      if (onlyLikes) params.set('ids',list.map(p=>p.id).join(','));
     }
     link.href = (project.base || '/') + 'archive?' + params;
     link.download = project.base ? '' : 'ALTA-' + kind + '.zip';
@@ -320,7 +325,7 @@
     stage.replaceChildren(image);
     byId('filename').textContent = photo.file;
     byId('position').textContent = (cursor+1) + ' / ' + sequence.length;
-    byId('saveFile').href = photo.original ? photo.original + '?download=1' : photo.src;
+    if(!project.blocked) byId('saveFile').href = photo.original ? photo.original + '?download=1' : photo.src;
     byId('saveFile').download = photo.file;
     label(byId('saveFile'),movie?t('Скачать видео','Download video'):t('Скачать фотографию','Download photo'));
     byId('comment').classList.toggle('has-note',!!notes.get(photo.id)?.trim());
@@ -480,6 +485,7 @@
       t('Комментарий к этому кадру','Comment on this photo');
   }
   byId('comment').onclick = () => {
+    if(project.feedbackOff)return;
     if (!editor.hidden) return hideEditor();
     note.value = notes.get(sequence[cursor].id) || '';
     byId('comment').setAttribute('aria-expanded','true');
@@ -587,6 +593,7 @@
   byId('back').onclick = toggleFavorites;
   addEventListener('scroll', positionDock, {passive:true});
   addEventListener('pageshow', positionDock);
+  addEventListener('resize',positionDock);
   window.visualViewport?.addEventListener('resize',keyboardInset);
   window.visualViewport?.addEventListener('scroll',keyboardInset);
   const resize = new ResizeObserver(() => {

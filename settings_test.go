@@ -24,6 +24,9 @@ func TestSettingsPersistAndRejectStaleWrites(t *testing.T) {
 		func(c *serverConfig) { c.Thumbnail = 0 },
 		func(c *serverConfig) { c.Preview = 12000 },
 		func(c *serverConfig) { c.Workers = 0 },
+		func(c *serverConfig) { c.Domain = "photos.example.org/file" },
+		func(c *serverConfig) { c.Domain = "https://photos.example.org" },
+		func(c *serverConfig) { c.Domain = "bad..domain" },
 		func(c *serverConfig) { c.ThumbnailQuality = 101 },
 		func(c *serverConfig) { c.PreviewQuality = 30 },
 		func(c *serverConfig) { c.Reserve = -1 },
@@ -34,6 +37,7 @@ func TestSettingsPersistAndRejectStaleWrites(t *testing.T) {
 	}
 	next := initial
 	next.Workers = 1
+	next.Domain = "photos.example.org"
 	next.Thumbnail = 480
 	next.Preview = 1920
 	next.PreviewQuality = 75
@@ -49,6 +53,9 @@ func TestSettingsPersistAndRejectStaleWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	s = testServer(t, dir)
+	if s.publicOrigin() != "https://photos.example.org" {
+		t.Fatal("public domain lost after restart")
+	}
 	if got := get(); got != next {
 		t.Fatalf("settings lost after restart: %+v", got)
 	}

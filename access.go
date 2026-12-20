@@ -2,142 +2,11 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strings"
 	"time"
 )
-
-// Only the booleans and the deadline are returned to the studio.
-type linkPolicy struct {
-	viewing, downloading string
-	expires              int64
-	revision             int
-}
-type policyInput struct {
-	View, Download *string
-	Expires        int64
-	Revision       int
-}
-
-func policyFor(db queryRow, key string) (linkPolicy, error) {
-	var p linkPolicy
-	err := db.QueryRow("SELECT viewing,downloading,expires,revision FROM link_access WHERE project=?", key).Scan(&p.viewing, &p.downloading, &p.expires, &p.revision)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = nil
-	}
-	return p, err
-}
-func (s *app) policyInfo(w http.ResponseWriter, r *http.Request) error {
-	p, err := policyFor(s.db, r.PathValue("key"))
-	if err != nil {
-		return err
-	}
-	return respond(w, 200, map[string]any{"view": p.viewing != "", "download": p.downloading != "", "expires": p.expires, "revision": p.revision})
-}
-
-type publication struct {
-	policy      linkPolicy
-	liveVersion int
-}
-
-func (s *app) preparePublication(r *http.Request, key, action string, version int, input *policyInput) (*publication, error) {
-	if action != "publish" && action != "access" {
-		return nil, nil
-	}
-	if action == "access" && input == nil {
-		return nil, invalid
-	}
-	p, err := policyFor(s.db, key)
-	if err != nil {
-		return nil, err
-	}
-	if input != nil {
-		if input.Revision != p.revision {
-			return nil, problem{409, "conflict"}
-		}
-		if input.Expires < 0 || input.Expires > 253402300800 {
-			return nil, invalid
-		}
-		p.expires = input.Expires
-		// Omitted passwords stay unchanged. An explicit empty string removes one.
-		for _, field := range []struct{ value, hash *string }{{input.View, &p.viewing}, {input.Download, &p.downloading}} {
-			if field.value == nil {
-				continue
-			}
-			*field.hash = ""
-			if *field.value != "" {
-				*field.hash, err = passwordHash(*field.value, 4)
-				if err != nil {
-					return nil, problem{400, "link_password"}
-				}
-			}
-		}
-	}
-	plan := &publication{policy: p}
-	var source record
-	if action == "access" {
-		var token string
-		err = s.db.QueryRow("SELECT link FROM projects WHERE id=? AND published IS NOT NULL", key).Scan(&token)
-		if err != nil {
-			return nil, err
-		}
-		source, err = s.get(token, true)
-		if err == nil {
-			plan.liveVersion = *source.LiveVersion
-		}
-	} else {
-		source, err = s.get(key, false)
-	}
-	if err != nil {
-		return nil, err
-	}
-	if source.Version != version {
-		return nil, problem{409, "conflict"}
-	}
-	if action == "publish" && len(source.Items) == 0 {
-		return nil, problem{400, "empty"}
-	}
-	if p.downloading != "" {
-		if err = s.preparePlayback(r.Context(), currentAccount(r).ID, source); err != nil {
-			return nil, err
-		}
-	}
-	return plan, nil
-}
-
-// Commit permissions with the publication so a new link is never briefly public.
-func applyAccess(tx *sql.Tx, key, action string, m metadata, plan *publication) error {
-	if action == "save" {
-		return nil
-	}
-	before, err := policyFor(tx, key)
-	if err != nil {
-		return err
-	}
-	after := before
-	if action != "unpublish" {
-		if plan == nil || plan.policy.revision != before.revision {
-			return problem{409, "conflict"}
-		}
-		if action == "access" && (m.LiveVersion == nil || *m.LiveVersion != plan.liveVersion) {
-			return problem{409, "conflict"}
-		}
-		after = plan.policy
-		if before == after {
-			return nil
-		}
-	}
-	if m.Link != nil {
-		if _, err = tx.Exec("DELETE FROM link_sessions WHERE link=?", *m.Link); err != nil {
-			return err
-		}
-	}
-	_, err = tx.Exec("INSERT OR REPLACE INTO link_access VALUES(?,?,?,?,?)", key, after.viewing, after.downloading, after.expires, before.revision+1)
-	return err
-}
 
 type publicAccess struct {
 	link    string
@@ -167,6 +36,7 @@ func (l *library) requestedProject(r *http.Request, live bool) (record, error) {
 }
 func (s *app) protect(fn route) route {
 	return func(w http.ResponseWriter, r *http.Request) error {
+		start := time.Now()
 		a := publicAccess{link: r.PathValue("key")}
 		p := &a.policy
 		page := r.Pattern == "GET /g/{key}/{$}"
@@ -174,12 +44,13 @@ func (s *app) protect(fn route) route {
 		// concurrent publish must not pair old permissions with new content.
 		var published []byte
 		err := s.db.QueryRow(`SELECT p.id,p.published,
-    coalesce(a.viewing,''),coalesce(a.downloading,''),coalesce(a.expires,0),coalesce(a.revision,0)
-    FROM projects p LEFT JOIN link_access a ON a.project=p.id WHERE p.link=? AND p.published IS NOT NULL`,
-			a.link).Scan(&a.gallery.ID, &published, &p.viewing, &p.downloading, &p.expires, &p.revision)
+    a.viewing,a.downloading,a.expires,a.revision,a.blocked
+ FROM projects p JOIN public_links a ON a.project=p.id WHERE a.slug=? AND p.published IS NOT NULL`,
+			a.link).Scan(&a.gallery.ID, &published, &p.viewing, &p.downloading, &p.expires, &p.revision, &p.blocked)
 		if err != nil {
 			return err
 		}
+		s.measure(a.gallery.ID, w.(*response), r.Method, start)
 		if err = json.Unmarshal(published, &a.gallery.project); err != nil {
 			return err
 		}
@@ -205,7 +76,10 @@ func (s *app) protect(fn route) route {
 				return problem{401, "view"}
 			}
 		}
-		if p.downloading != "" && (r.Pattern == "GET /g/{key}/archive" || r.PathValue("kind") == "original") {
+		if p.restricted() && (r.Pattern == "GET /g/{key}/archive" || r.PathValue("kind") == "original") {
+			if p.blocked {
+				return problem{403, "disabled"}
+			}
 			allowed, err := s.hasProof(r, a, "download")
 			if err != nil {
 				return err
@@ -219,6 +93,9 @@ func (s *app) protect(fn route) route {
 }
 func (s *app) downloadStatus(w http.ResponseWriter, r *http.Request) error {
 	a := authorizedLink(r)
+	if a.policy.blocked {
+		return problem{403, "disabled"}
+	}
 	allowed := a.policy.downloading == ""
 	if !allowed {
 		var err error
@@ -257,6 +134,9 @@ func (s *app) unlock(w http.ResponseWriter, r *http.Request) error {
 	}
 	hash := a.policy.viewing
 	if body.Scope == "download" {
+		if a.policy.blocked {
+			return problem{403, "disabled"}
+		}
 		if a.policy.viewing != "" {
 			ok, err := s.hasProof(r, a, "view")
 			if err != nil {

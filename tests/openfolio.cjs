@@ -1,0 +1,121 @@
+const {chromium,webkit}=require('playwright');
+const assert=require('node:assert/strict');
+const runServer=require('./app.cjs');
+
+async function test(){
+  const s=await runServer();
+  let browser;
+  try{
+    browser=await (process.env.WEBKIT?webkit:chromium).launch();
+    const p=await browser.newPage({viewport:{width:1366,height:850},reducedMotion:'reduce'});
+    const client=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,reducedMotion:'reduce'});
+    const errors=[];
+    for(const page of [p,client]){
+      page.setDefaultTimeout(7500);
+      page.on('pageerror',err=>errors.push(err.message));
+    }
+    const click=selector=>p.locator(selector).first().click();
+    const toggle=key=>click('[data-toggle='+key+']');
+    const checkWidth=async()=>{
+      for(const width of [1440,1024,820,761,390,320]){
+        await p.setViewportSize({width,height:824});
+        assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('body,#top,#workspace,#collection,.project-nav,.rail-nav,.inbox,#selection,.link-row,.upload-actions,.folder-panel,.folder-panel .row-title')]
+          .filter(e=>e.clientWidth+1<e.scrollWidth).map(e=>[e.id,e.className,e.clientWidth,e.scrollWidth])),[],String(width));
+      }
+    };
+    await s.signIn(p);
+    await p.goto(s.origin+'/studio/');
+    await p.waitForSelector('.card');
+    assert.equal((await p.request.get(s.origin+'/studio/manifest.webmanifest')).status(),200);
+    assert.ok(await p.isVisible('.rail-storage'));
+    await click('.card');
+    await p.waitForSelector('#preview');
+    assert.equal(await p.isVisible('#live'),false);
+    assert.equal(await p.innerText('#publish'),'Опубликовать');
+    await click('#theme summary');
+    await p.fill('#hex','#f0ecea');
+    await p.press('#hex','Tab');
+    const chooser=p.waitForEvent('filechooser');
+    await click('[data-act=font]');
+    await (await chooser).setFiles('gallery/fonts/Rubik.ttf');
+    await p.waitForSelector('[data-value=custom][aria-pressed=true]');
+    const frame=p.frameLocator('#preview');
+    await toggle('hideCaption');
+    await frame.locator('#caption').waitFor({state:'hidden'});
+    await toggle('hideCover');
+    await frame.locator('.hero').waitFor({state:'hidden'});
+    await toggle('hideCover');
+    await frame.locator('.hero').waitFor();
+    await click('[data-tab=notes]');
+    await p.uncheck('#allowNotes');
+    await click('#publish');
+    await p.fill('[name=slug]','Kopirka');
+    await p.fill('[name=note]','Press team');
+    await p.uncheck('[name=allowDownload]');
+    await click('#saveAccess');
+    const first=s.origin+'/g/Kopirka/';
+    assert.equal(await p.inputValue('#address'),first);
+    await click('[data-act=access-result]');
+    await click('[data-act=add-link]');
+    await p.fill('[name=slug]','kopirka');
+    await click('#saveAccess');
+    await p.waitForSelector('#modal .inline-error');
+    await p.fill('[name=slug]','Kopirka-Full');
+    await click('#saveAccess');
+    const second=s.origin+'/g/Kopirka-Full/';
+    assert.equal(await p.inputValue('#address'),second);
+    await click('#modal [data-act=close]');
+    assert.equal(await p.innerText('#publish'),'Сохранить');
+    await click('#live');
+    await p.waitForSelector('.share-list');
+    assert.equal(await p.locator('.share-list .link-row').count(),2);
+    await click('#modal [data-act=close]');
+    await client.goto(first);
+    await client.waitForSelector('.frame');
+    await client.waitForFunction(()=>[...document.fonts].some(f=>f.family.includes('GalleryFont')&&f.status==='loaded'));
+    assert.equal(await client.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--paper')),'#f0ecea');
+    assert.ok(!await client.isVisible('#caption'));
+    assert.ok(!await client.isVisible('#dock .download'));
+    await client.locator('.open').first().click();
+    assert.ok(!await client.isVisible('#comment'));
+    assert.ok(!await client.isVisible('#saveFile'));
+    assert.equal((await client.request.get(first+'archive')).status(),403);
+    await client.goto(second);
+    await client.waitForSelector('#dock .download');
+    await click('[data-tab=stats]');
+    await click('[data-report=traffic]');
+    await p.waitForSelector('#week.hourly');
+    assert.equal(await p.locator('.day').count(),24);
+    assert.ok(Number(await p.innerText('[data-metric=requests] strong'))>1);
+    await click('[data-report=errors]');
+    assert.ok(Number(await p.innerText('[data-metric=clientErrors] strong'))>=1);
+    await click('[data-report=latency]');
+    await click('[data-metric=slowest]');
+    await click('[data-tab=files]');
+    await click('[data-media]');
+    await checkWidth();
+    await click('.back');
+    await click('a[href="#links"]');
+    await p.waitForSelector('.link-row');
+    await checkWidth();
+    await p.fill('#linkSearch','Press team');
+    assert.equal(await p.locator('#linkList .link-row').count(),1);
+    await click('.link-row [data-act=edit-link]');
+    await p.fill('[name=slug]','Editorial');
+    await click('#saveAccess');
+    await p.waitForSelector('#modal [data-act=access-result]');
+    assert.equal(await p.inputValue('#address'),s.origin+'/g/Editorial/');
+    assert.equal((await client.request.get(first)).status(),404);
+    await click('#modal [data-act=close]');
+    await click('[data-act=edit-link][data-slug=Editorial]');
+    await click('[data-act=unpublish]');
+    await click('#modal [type=submit]');
+    await p.waitForSelector('#modal',{state:'hidden'});
+    await p.waitForSelector('.link-row');
+    assert.equal(await p.locator('#linkList .link-row').count(),1);
+    assert.equal((await client.request.get(second)).status(),200);
+    assert.deepEqual(errors,[]);
+    console.log('Passed font upload, switches, custom links, access isolation, reports and responsive workspace.');
+  }finally{await browser?.close();await s.stop();}
+}
+test().catch(error=>{console.error(error);process.exitCode=1;});

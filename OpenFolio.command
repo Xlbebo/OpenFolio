@@ -4,9 +4,9 @@ cd -- "${0:A:h}"
 export PATH="${PWD}/.tools/go/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
 if command -v go >/dev/null 2>&1; then
   mkdir -p bin
-  go build -o bin/polka .
-elif [[ ! -x bin/polka ]]; then
-  echo "Для сборки Polka нужен Go 1.25 или новее."
+  go build -o bin/openfolio .
+elif [[ ! -x bin/openfolio ]]; then
+  echo "Для сборки OpenFolio нужен Go 1.25 или новее."
   exit 1
 fi
-exec ./bin/polka -open
+exec ./bin/openfolio -open

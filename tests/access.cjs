@@ -32,7 +32,7 @@ async function test(){
     const endpoint=origin+'/api/projects/alta';
     const get=async path=>(await owner.request.get(endpoint+path)).json();
     const policy=await get('/access');
-    assert.deepEqual(policy,{view:true,download:true,expires:new Date('2042-06-16T00:00:00').getTime()/1000,revision:1});
+    assert.deepEqual(policy,{slug:new URL(link).pathname.split('/')[2],note:'',blocked:false,view:true,download:true,expires:new Date('2042-06-16T00:00:00').getTime()/1000,revision:1});
     const blocked=await client.goto(link);
     assert.equal(blocked.status(),401);
     assert.doesNotMatch(await blocked.text(),/project-data|ALTA|client-save|client-view/);
@@ -65,7 +65,8 @@ async function test(){
     await client.keyboard.press('Escape');
     assert.ok(await client.isVisible('#viewer'));
     await client.click('#exit');
-    await client.click('#download');
+    await client.click('#dock .favorites');
+    await client.click('#dock .download');
     await enter('incorrect');
     await client.waitForSelector('#downloadGate [role=alert]');
     const pending=client.waitForEvent('download');
@@ -81,7 +82,7 @@ async function test(){
     assert.deepEqual(readFileSync(await (await single).path()),readFileSync('gallery/media/Ascent/ALTA_0241.jpg'));
     await owner.click('#modal [data-act=close]');
     await owner.fill('[data-style=subtitle]','Unpublished');
-    await owner.click('#publish');
+    await owner.click('#live');
     await owner.fill('#modal [name=view]','rotated');
     await owner.click('#saveAccess');
     await owner.waitForSelector('#saveAccess',{state:'hidden'});

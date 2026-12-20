@@ -40,7 +40,7 @@ async function test(){
     await act('use-cover');
     await frame.locator('.cover[data-asset="241"]').waitFor();
     await click('#theme summary');
-    await click('[data-color="#121212"]');
+    await click('[data-color="#0f0e0d"]');
     await click('[data-value=en]');
     await frame.locator('html[lang=en]').waitFor({state:'attached'});
     await click('[data-tab=files]');
@@ -48,7 +48,7 @@ async function test(){
     assert.equal(await page.locator('[data-act=later],[data-act=earlier]').count(),0);
     await page.locator('[data-media="241"]').dragTo(page.locator('[data-media="248"]'));
     assert.equal(await page.locator('[data-media]').nth(1).getAttribute('data-media'),'241');
-    await click('.brand');
+    await click('.back');
     await act('create');
     await page.fill('#name','Test 2026');
     await submit();
@@ -111,9 +111,8 @@ async function test(){
     }
     await act('refresh');
     await page.getByText('Сделать светлее').waitFor();
-    await click('#publish');
-    await submit();
-    await page.locator('dialog [type=submit]').waitFor({state:'detached'});
+    await Promise.all([page.waitForResponse(r=>r.url().endsWith('/publish')),click('#publish')]);
+    await click('#live');
     assert.equal(await page.locator('#address').inputValue(),link);
     await viewer.reload();
     assert.equal(await viewer.locator('#caption').textContent(),'Second edition');
@@ -142,6 +141,7 @@ async function test(){
       await viewer.click('#downloadGate [type=submit]');
       assert.deepEqual(readFileSync(await (await originalDownload).path()),readFileSync(video));
     }
+    if(hasFFmpeg)await act('access-result');
     await act('unpublish');
     await submit();
     await page.locator('dialog').waitFor({state:'hidden'});
@@ -186,7 +186,7 @@ async function test(){
     await click('[data-media]');
     await page.keyboard.press('Alt+ArrowRight');
     await click('.back');
-    await click('.avatar');
+    await click('.settings-link');
     await page.selectOption('#studioLanguage','en');
     await page.getByText('My profile',{exact:true}).last().waitFor();
     await click('.brand');

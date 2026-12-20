@@ -145,7 +145,7 @@ var wrongPassword = problem{401, "credentials"}
 var forbidden = problem{403, "forbidden"}
 
 func setCookie(w http.ResponseWriter, r *http.Request, name, value, path string, age int) {
-	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: path, MaxAge: age, Secure: r.TLS != nil, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: path, MaxAge: age, Secure: r.TLS != nil || r.URL.Scheme == "https", HttpOnly: true, SameSite: http.SameSiteLaxMode})
 }
 func beginSession(db executor, id string, remember bool) (string, int, error) {
 	ttl := 24 * time.Hour
@@ -207,14 +207,19 @@ func (s *app) session(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		_, free := diskSpace(s.root)
+		total, free := diskSpace(s.root)
+		physicalFree := free
 		if free >= 0 {
 			free = max(0, free-c.Reserve)
 		}
 		if a.Quota > 0 && (free < 0 || a.Quota-a.Used < free) {
 			free = max(0, a.Quota-a.Used)
 		}
-		return respond(w, 200, map[string]any{"account": a, "available": free})
+		result := map[string]any{"account": a, "available": free, "version": version, "origin": s.publicOrigin()}
+		if a.Admin {
+			result["disk"] = map[string]int64{"total": total, "free": physicalFree}
+		}
+		return respond(w, 200, result)
 	}
 	if err != signInRequired {
 		return err

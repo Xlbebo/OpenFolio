@@ -7,6 +7,19 @@ let english = localStorage.getItem('polka.studio.locale') === 'en';
 const t = (ru, en) => english ? en : ru;
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths = {
+  projects:'M3 5.5Q3 4 4.5 4H9l2.5 3h8Q21 7 21 8.5v10Q21 20 19.5 20h-15Q3 20 3 18.5Z M3 10h18',
+  settings:'M11 3h2l.8 2.2 2 .8 2.2-1 1.6 1.6-1 2.2.9 2L22 11v2l-2.5.8-.9 2 1 2.2-1.6 1.6-2.2-1-2 .9L13 22h-2l-.8-2.5-2-.9-2.2 1L4.4 18l1-2.2-.9-2L2 13v-2l2.5-.8.9-2-1-2.2L6 4.4l2.2 1 2-.9Z M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+  activity:'M2 12h5l3-8 4 16 3-8h5',
+  transfer:'M7 3v17m-4-4 4 4 4-4 M17 21V4m-4 4 4-4 4 4',
+  globe:'M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0 M2 12h20 M12 2c-5.3 5-5.3 15 0 20 5.3-5 5.3-15 0-20',
+  shield:'M12 2 4 5v6c0 5 3 8 8 11 5-3 8-6 8-11V5Z M9 12l2 2 4-4',
+  search:'M3 10.5a7.5 7.5 0 1 0 15 0 7.5 7.5 0 1 0-15 0 M16 16l5 5',
+  drop:'M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12Z M8.5 14a3.5 3.5 0 0 0 3.5 3.5',
+  uploadFolder:'M3 18V5h6l2 2h10v11 M12 21V11m-4 4 4-4 4 4',
+  save:'M4 12.5 9.5 18 20 6',
+  chart:'M3 4v16h18 M6 14l4-5 4 3 6-7',
+  timer:'M4 14a8 8 0 1 0 16 0 8 8 0 1 0-16 0 M10 2h4 M12 6V2 M12 14l3-4',
+  warning:'M10.5 4a1.7 1.7 0 0 1 3 0l8 14a1.5 1.5 0 0 1-1.5 2H4a1.5 1.5 0 0 1-1.5-2Z M12 9v4 M12 16.5h.01',
   back:'M20 12H4m7-7-7 7 7 7', down:'m6 9 6 6 6-6',
   plus:'M12 4v16M4 12h16', close:'M5 5l14 14m0-14L5 19', check:'m4 12 5 5L20 6',
   eye:'M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7S2 12 2 12Z M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
@@ -26,7 +39,7 @@ const paths = {
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[name]}"/></svg>`;
 const attrs = label => `title="${esc(label)}" aria-label="${esc(label)}"`;
 const ib = (action, symbol, label, extra='') => `<button type="button" class="icon" data-act="${action}" ${attrs(label)} ${extra}>${icon(symbol)}</button>`;
-const brand = () => `<a class="brand" href="#" ${attrs(t('Все проекты','All projects'))}><img src="/studio/mark.svg" alt="">Polka</a>`;
+const brand = () => `<a class="brand" href="#" ${attrs(t('Все проекты','All projects'))}><img src="/studio/logo.svg" alt="OpenFolio"></a>`;
 const date = (seconds, time=false) => new Date(seconds*1000).toLocaleString(t('ru-RU','en-GB'),{
   day:'numeric', month:'short',year:'numeric',...(time?{hour:'2-digit',minute:'2-digit'}:{})
 });
@@ -42,6 +55,10 @@ function notify(text) {
 }
 function message(code) {
   return ({
+    domain:t('Введите имя домена без https://, порта и пути.','Enter a domain without https://, a port or a path.'),
+    slug:t('Адрес должен содержать от 2 до 64 латинских букв или цифр. Внутри можно использовать дефис и подчёркивание.','Use 2–64 letters or digits, with optional hyphens or underscores inside.'),
+    slug_taken:t('Этот адрес уже занят. Выберите другой.','This address is taken. Choose another.'),
+    font:t('Не удалось открыть шрифт. Поддерживаются TTF, OTF, WOFF и WOFF2 до 8 МиБ.','Could not open font. Use TTF, OTF, WOFF or WOFF2 up to 8 MiB.'),
     settings_conflict:t('Настройки изменились в другой вкладке. Обновите страницу.','Settings changed in another tab. Please reload.'),
     reserve:t('Резерв должен быть меньше объёма диска.','The reserve must be smaller than the disk.'),
     reserve_reached:t('На диске осталось только резервное место. Обратитесь к администратору.','The disk has reached its reserve. Contact the administrator.'),
@@ -85,15 +102,15 @@ function status() {
   const state=$('#state'), publish=$('#publish');
   if (!draft || !state) return;
   const changing=revision!==saved;
-  const label=errorCode?t('Не сохранено','Unsaved'):changing?t('Сохраняю…','Saving…'):t('Сохранено','Saved');
+  const label=errorCode?t('Не сохранено','Unsaved'):changing?t('Сохраняю…','Saving…'):t('Черновик сохранён','Draft saved');
   state.innerHTML=(errorCode?icon('reload'):changing?'':icon('check'))+`<span>${label}</span>`;
   state.title=errorCode?message(errorCode):label;
   state.classList.toggle('error',!!errorCode);
   state.disabled=!errorCode;
-  const updated=draft.link && draft.liveVersion===draft.version && !changing;
-  publish.innerHTML= updated ? icon('link')+t('Ссылка','Share') : draft.link?t('Обновить','Update'):t('Опубликовать','Publish');
-  publish.disabled=busy;
-  $('#live').hidden=!draft.link || updated;
+  publish.textContent=draft.link?t('Сохранить','Save'):t('Опубликовать','Publish');
+  publish.disabled=busy || !!(draft.link&&draft.liveVersion===draft.version&&!changing);
+  $('#live').hidden=!draft.link;
+  $('#live').disabled=busy;
 }
 function changed() {
   revision++;
@@ -109,8 +126,8 @@ async function flush() {
   const run=async()=>{
     while (saved!==revision) {
       const current=revision;
-      const {name,version,items,folders,style}=draft;
-      const meta=await api(endpoint(),'PUT',{name,version,items,folders,style});
+      const {name,version,items,folders,style,feedbackOff}=draft;
+      const meta=await api(endpoint(),'PUT',{name,version,items,folders,style,feedbackOff});
       Object.assign(draft,meta);
       saved=current;
       errorCode=null;
@@ -155,25 +172,53 @@ function askName(label,initial,action,submit,max=80) {
 }
 function renderHeader() {
   document.documentElement.lang=t('ru','en');
-  document.title=(draft?draft.name:t('Проекты','Projects'))+' — Polka';
+  document.title=(draft?draft.name:t('Проекты','Projects'))+' — OpenFolio';
   topbar.className=draft?'editor-header':'home-header';
   if (!draft) {
-    const inSettings=!!settingsPage(location.hash.slice(1));
-    topbar.innerHTML=brand()+`<div class="account-links">
-      ${inSettings?`<a class="settings-link" href="#">${icon('back')}${t('Проекты','Projects')}</a>`:
-        `<a class="settings-link" href="#settings" ${attrs(t('Настройки','Settings'))}>${icon('design')}${t('Настройки','Settings')}</a>`}
-      <a class="avatar" href="#settings/profile" ${attrs(t('Мой профиль','My profile'))}>${initials(account)}</a></div>`;
+    const hash=location.hash.slice(1);
+    const current=settingsPage(hash)?'settings':hash==='links'?'links':'';
+    const links=[['','projects',t('Проекты','Projects')],['links','link',t('Публичные ссылки','Public links')],['settings','settings',t('Настройки','Settings')]];
+    const capacity=account.disk;
+    const total=capacity?.total>0?capacity.total:account.quota;
+    const used=capacity?.total>0?total-capacity.free:account.used;
+    const summary=total?bytes(used)+t(' из ',' of ')+bytes(total):usageText(account);
+    topbar.innerHTML=brand()+`<nav class="rail-nav" aria-label="${t('Кабинет','Studio')}">${links.map(([id,glyph,label])=>
+      `<a class="${id==='settings'?'settings-link':''}" href="#${id}" ${id===current?'aria-current="page"':''}>${icon(glyph)}<span>${label}</span></a>`).join('')}</nav>
+      <div id="subnav"></div>
+      <div class="rail-foot">
+        <a class="rail-storage" href="#settings/${account.admin?'storage':'profile'}"><span>${icon('drive')}${t('Хранилище','Storage')}</span>
+          <strong>${summary}</strong>
+          ${total?`<i><b style="width:${Math.min(100,used*100/total)}%"></b></i>`:''}</a>
+        <div class="connection"><span id="online" role="status"></span><span>v${esc(account.version)}</span></div>
+      </div>`;
+    onlineStatus(true);
     return;
   }
   const tabs=[['files',t('Материалы','Media')],['design',t('Оформление','Design')],['notes',t('Обратная связь','Feedback')],['stats',t('Статистика','Statistics')]];
-  topbar.innerHTML=`<div class="trail">${brand()}<a class="back icon" href="#" ${attrs(t('Проекты','Projects'))}>${icon('back')}</a>
+  topbar.innerHTML=`<div class="trail"><a class="back icon" href="#" ${attrs(t('Проекты','Projects'))}>${icon('back')}</a>
     <button id="title" data-act="rename"><span>${esc(draft.name)}</span>${icon('edit')}</button></div>
-    <nav>${tabs.map(([id,text])=>`<button data-tab="${id}" aria-pressed="${tab===id}">${icon(id)}${text}</button>`).join('')}</nav>
+    <nav class="project-nav">${tabs.map(([id,text])=>`<button data-tab="${id}" aria-pressed="${tab===id}">${icon(id)}${text}</button>`).join('')}</nav>
     <div class="head-actions"><button id="state" data-act="retry"></button>
-      ${ib('access','link',t('Ссылка на галерею','Gallery link'),'id="live" hidden')}
-      <button id="publish" class="primary" data-act="access"></button></div>`;
+      <button id="live" class="secondary" data-act="access" ${attrs(t('Изменить доступ','Edit access'))}>${icon('link')}<span>${t('Изменить доступ','Edit access')}</span></button>
+      <button id="publish" class="primary" data-act="publish"></button></div>`;
   status();
 }
+function onlineStatus(ok) {
+  const node=$('#online');
+  if(!node)return;
+  node.classList.toggle('offline',!ok);
+  node.textContent=ok?t('Сервер в сети','Server online'):t('Нет связи','Disconnected');
+}
+async function checkConnection() {
+  if(!$('#online')||document.hidden)return;
+  try {
+    const res=await fetch('/api/session',{cache:'no-store',signal:AbortSignal.timeout(6000)});
+    onlineStatus(res.ok);
+  }catch{onlineStatus(false);}
+}
+setInterval(checkConnection,30000);
+addEventListener('online',checkConnection);
+addEventListener('offline',()=>onlineStatus(false));
 async function home(ticket) {
   const projects=await api('/api/projects');
   if (ticket!==navigation) return;
@@ -188,9 +233,9 @@ async function home(ticket) {
   };
   space.className='home';
   space.innerHTML=`<section class="library"><div class="library-title"><h1>${t('Проекты','Projects')} <sup>${projects.length}</sup></h1>
-    <button class="primary" data-act="create">${icon('plus')}${t('Новый проект','New project')}</button></div>
+    ${projects.length?`<button class="primary" data-act="create">${icon('plus')}${t('Новый проект','New project')}</button>`:''}</div>
     ${projects.length?`<div class="cards">${projects.map(card).join('')}</div>`:`<button class="create-first" data-act="create">${icon('plus')}${t('Создать первую галерею','Create your first gallery')}</button>`}
-    <a class="quota-line" href="#settings/profile">${icon('drive')}${usageText(account)}</a></section>`;
+</section>`;
 }
 
 async function route() {
@@ -213,9 +258,9 @@ async function route() {
     account=session.account;
     if (!account) {draft=null;renderLogin(session.setup);return;}
     if (account.language) english=account.language==='en';
-    account.available=session.available;
+    Object.assign(account,{available:session.available,version:session.version,disk:session.disk,origin:session.origin});
     const settings=settingsPage(id);
-    const next=id && !settings?await api('/api/projects/'+encodeURIComponent(id)):null;
+    const next=id && id!=='links' && !settings?await api('/api/projects/'+encodeURIComponent(id)):null;
     if (ticket!==navigation) return;
     draft=next;
     revision=saved=0;
@@ -224,7 +269,9 @@ async function route() {
     previewObserver.disconnect();
     tab=draft?.items.length?'design':'files';
     renderHeader();
-    if (settings) await renderSettings(settings,ticket);
+    space.scrollTop=0;
+    if(id==='links')await renderLinks(ticket);
+    else if (settings) await renderSettings(settings,ticket);
     else if (draft) renderTab();
     else await home(ticket);
   } catch(e) {
@@ -250,7 +297,11 @@ async function switchTab(next) {
 }
 async function renderComments() {
   const key=draft.id;
-  space.innerHTML=`<section class="inbox"><div class="row-title"><h1>${t('Обратная связь','Feedback')}</h1>${ib('refresh','reload',t('Обновить','Refresh'))}</div><div id="feedback"></div></section>`;
+  space.innerHTML=`<aside class="section-side"><h2>${t('Комментарии','Comments')}</h2>
+    <label class="option">${t('Разрешить комментарии','Allow comments')}<input type="checkbox" role="switch" id="allowNotes" ${draft.feedbackOff?'':'checked'}></label>
+    <p class="muted">${t('Настройка действует для всех ссылок после публикации. Прежние сообщения сохраняются.','Applies to all links after publishing. Existing messages are kept.')}</p></aside>
+    <section class="inbox"><div class="row-title"><h1>${t('Обратная связь','Feedback')}</h1>${ib('refresh','reload',t('Обновить','Refresh'))}</div><div id="feedback"></div></section>`;
+  $('#allowNotes').onchange=e=>{draft.feedbackOff=!e.target.checked;changed();};
   try {
     const comments=await api(endpoint()+'/comments');
     if (draft?.id!==key || tab!=='notes') return;
@@ -263,94 +314,6 @@ async function renderComments() {
 function calendarDay(day) {
   const part=n=>String(n).padStart(2,'0');
   return `${day.getFullYear()}-${part(day.getMonth()+1)}-${part(day.getDate())}`;
-}
-async function access() {
-  await flush();
-  const project=draft, policy=await api(endpoint()+'/access');
-  if (project!==draft) return;
-  const live=!!draft.link, edited=draft.version!==draft.liveVersion;
-  const expired=policy.expires && Date.now()>=policy.expires*1000;
-  const link=live?location.origin+draft.link:'';
-  const text=!live?t('После публикации вы получите ссылку на галерею.','Publishing creates a link to this gallery.'):
-    expired?t('Срок действия ссылки истёк. Продлите доступ или отключите ограничение.','This link has expired. Extend or remove the deadline.'):
-    edited?t('У клиента пока предыдущая версия. При обновлении ссылка останется прежней.','Clients still see the previous version. Updating keeps the same link.'):
-    t('По этой ссылке открывается опубликованная версия.','This link opens the published gallery.');
-  const until=policy.expires?calendarDay(new Date(policy.expires*1000-1)):'';
-  const row=(key,label,symbol)=>{
-    const checked=!!policy[key];
-    const field=key==='expires'?
-      `<input type="date" name="expires" aria-label="${t('Последний день доступа','Last day of access')}" value="${until}" max="9999-12-30" required>
-        <small class="muted">${t('Включая выбранный день по вашему времени.','Includes the selected date in your time zone.')}</small>`:
-      `<span class="secret-field"><input name="${key}" aria-label="${label}" type="password" ${checked?'':'required'} minlength="4" maxlength="128" autocomplete="new-password"
-          placeholder="${checked?t('Уже установлен. Введите новый для замены','Already set. Enter a new one to change it'):t('Минимум 4 символа','At least 4 characters')}">
-        ${ib('reveal','eye',t('Показать пароль','Show password'))}</span>`;
-    return `<div class="policy-row"><label>${icon(symbol)}${label}
-      <input role="switch" type="checkbox" data-enable="${key}" ${checked?'checked':''}></label>
-      <div class="policy-field" ${checked?'':'hidden'}>${field}</div></div>`;
-  };
-  dialog(t('Ссылка на галерею','Gallery link'),`<p>${text}</p>
-    ${live?`<div class="share"><input id="address" readonly aria-label="URL" value="${esc(link)}">${ib('copy','copy',t('Скопировать','Copy'))}
-    <a class="icon" target="_blank" rel="noopener" href="${draft.link}" ${attrs(t('Открыть','Open'))}>${icon('eye')}</a></div>`:''}
-    <div id="policy">
-      ${row('view',t('Пароль на просмотр','Viewing password'),'eye')}
-      ${row('download',t('Пароль на скачивание','Download password'),'lock')}
-      ${row('expires',t('Срок действия','Expiration date'),'calendar')}
-    </div>
-    <p class="notice">${t('Пока ссылка открывается только на этом компьютере.','The link currently works only on this computer.')}</p>
-    <div class="dialog-foot share-controls">
-      ${live?`<button type="button" class="danger" data-act="unpublish">${t('Снять с публикации','Unpublish')}</button>`:''}
-      ${live?`<button type="button" id="saveAccess" class="${edited?'secondary':'primary'}" hidden>${t('Сохранить доступ','Save access')}</button>`:''}
-      ${edited?`<button type="submit" class="primary" ${draft.items.length?'':'disabled'}>${live?t('Обновить','Update'):t('Опубликовать','Publish')}</button>`:''}
-    </div>
-    ${draft.items.length?'':`<p>${message('empty')}</p>`}`,async button=>{
-      const next={revision:policy.revision,expires:0};
-      for (const key of ['view','download']) {
-        const input=form.elements.namedItem(key);
-        if (input.disabled) next[key]='';
-        else if (input.value) next[key]=input.value;
-      }
-      const dateField=form.elements.namedItem('expires');
-      if (!dateField.disabled) {
-        const day=new Date(dateField.value+'T00:00:00');
-        day.setDate(day.getDate()+1);
-        next.expires=dateField.value===until?policy.expires:day.getTime()/1000;
-      }
-      const caption=button.textContent;
-      const video=Object.values(project.assets).some(a=>a.kind==='video');
-      button.textContent=video && !form.elements.namedItem('download').disabled?
-        t('Подготовка видео…','Preparing video…'):t('Сохраняю…','Saving…');
-      try {
-        await setPublished(true,next,button.id==='saveAccess');
-        if (project===draft && modal.open && form.isConnected) await access();
-      } finally {button.textContent=caption;}
-      return false;
-    });
-  const form=modal.querySelector('form');
-  const save=$('#saveAccess');
-  const sync=event=>{
-    let changed=false;
-    for (const toggle of form.querySelectorAll('[data-enable]')) {
-      const key=toggle.dataset.enable, input=form.elements.namedItem(key);
-      const box=input.closest('.policy-field');
-      input.disabled=box.hidden=!toggle.checked;
-      if (event?.target===toggle && toggle.checked) input.focus();
-      if (!!policy[key]!==toggle.checked || (toggle.checked && input.value!==(key==='expires'?until:''))) changed=true;
-    }
-    if (save) {
-      save.hidden=!changed;
-      save.type=changed?'submit':'button';
-    }
-  };
-  form.oninput=sync;
-  sync();
-}
-async function setPublished(live,access,accessOnly=false) {
-  const project=draft;
-  const action=!live?'unpublish':accessOnly?'access':'publish';
-  const meta=await api(endpoint()+'/'+action,'POST',{version:project.version,access});
-  if (project!==draft) return;
-  Object.assign(draft,meta);
-  status();
 }
 const actions={
   close:()=>modal.close(),
@@ -372,14 +335,6 @@ const actions={
   },
   retry:()=>flush(),
   refresh:()=>tab==='stats'?renderStats():renderComments(),
-  access,
-  unpublish:()=>dialog(t('Отключить ссылку?','Disable link?'),`<p>${t('Старая ссылка перестанет работать. При следующей публикации появится новая.','The current link will stop working. Publishing again creates a new one.')}</p>${submitRow(t('Отключить','Disable'))}`,()=>setPublished(false)),
-  copy:async()=>{
-    $('#address').select();
-    try {await navigator.clipboard.writeText($('#address').value);}
-    catch {if (!document.execCommand('copy')) return;}
-    $('[data-act=copy]').innerHTML=icon('check');
-  }
 };
 document.addEventListener('click',async e=>{
   const target=e.target.closest('button,a');
@@ -389,6 +344,7 @@ document.addEventListener('click',async e=>{
     else if (target.dataset.act) await actions[target.dataset.act](target,e);
   } catch(error) {report(error);}
 });
+modal.addEventListener('close',()=>{if(!modal.open)modal.replaceChildren();});
 modal.addEventListener('click',e=>{
   if (e.target===modal) modal.close();
 });
@@ -400,44 +356,3 @@ window.addEventListener('beforeunload',event=>{
 document.addEventListener('visibilitychange',()=>{
   if (document.hidden) flush().catch(report);
 });
-
-async function renderStats() {
-  const id=draft.id;
-  space.innerHTML=`<section class="inbox"><div class="row-title"><h1>${t('Статистика','Statistics')}</h1>${ib('refresh','reload',t('Обновить','Refresh'))}</div><div id="metrics"></div></section>`;
-  try {
-    const {total,week}=await api(endpoint()+'/stats');
-    if (draft?.id!==id || tab!=='stats') return;
-    const metrics=$('#metrics');
-    const names={
-      views:t('Открытия галереи','Gallery views'),
-      singles:t('Скачано файлов','File downloads'),
-      archives:t('Скачано архивов','ZIP downloads')
-    };
-    const number=n=>n.toLocaleString(t('ru-RU','en-US'));
-    metrics.innerHTML=`<div class="totals">${Object.entries(names).map(([key,title])=>
-      `<button data-metric="${key}"><span>${title}</span><strong>${number(total[key])}</strong></button>`).join('')}</div>
-      <div class="row-title"><h2 id="metric-title"></h2><span class="muted">${t('7 дней','7 days')}</span></div>
-      <div id="week"></div>
-      <p class="muted">${t('Сверху показаны итоги за всё время. Каждое открытие опубликованной ссылки учитывается отдельно. Предпросмотры не учитываются.','Totals cover all time. Each visit to the published link counts separately. Previews are excluded.')}</p>`;
-    function plot(key) {
-      metrics.querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.metric===key)));
-      $('#metric-title').textContent=names[key];
-      const peak=Math.max(...week.map(d=>d[key]));
-      if (!peak) {
-        const blank=document.createElement('p');
-        blank.className='quiet-week muted';
-        blank.textContent=key==='views'?t('За последние 7 дней галерею ещё не открывали.','No gallery visits in the past 7 days.'):
-          key==='archives'?t('За последние 7 дней архивы не скачивали.','No ZIP downloads in the past 7 days.'):
-          t('За последние 7 дней отдельные файлы не скачивали.','No individual file downloads in the past 7 days.');
-        $('#week').replaceChildren(blank);
-        return;
-      }
-      $('#week').innerHTML=week.map(d=>{
-        const date=new Date(d.day+'T12:00:00').toLocaleDateString(t('ru-RU','en-GB'),{day:'numeric',month:'short'});
-        return `<div class="day"><span>${number(d[key])}</span><i style="height:${Math.max(.5,100*d[key]/peak)}%"></i><time datetime="${d.day}">${date}</time></div>`;
-      }).join('');
-    }
-    for (const button of metrics.querySelectorAll('button')) button.onclick=()=>plot(button.dataset.metric);
-    plot('views');
-  } catch(e) {report(e);}
-}

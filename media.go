@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"golang.org/x/image/font/sfnt"
 	"image"
 	"image/jpeg"
 	"image/png"
@@ -163,10 +165,13 @@ func (l *library) upload(r *http.Request, key string) (publicAsset, error) {
 	var result publicAsset
 	q := r.URL.Query()
 	role, name := q.Get("role"), q.Get("name")
-	if !oneOf(role, "media", "cover", "logo") || name == "" {
+	if !oneOf(role, "media", "cover", "logo", "font") || name == "" {
 		return result, invalid
 	}
 	limit := int64(64 << 30)
+	if role == "font" {
+		limit = 8 << 20
+	}
 	if role == "logo" {
 		limit = 16 << 20
 	}
@@ -214,7 +219,9 @@ func (l *library) upload(r *http.Request, key string) (publicAsset, error) {
 	}
 	defer l.processors.release()
 	ext := strings.ToLower(path.Ext(a.File))
-	if oneOf(ext, ".mp4", ".m4v", ".webm") {
+	if role == "font" {
+		err = makeFont(src, ext, &a)
+	} else if oneOf(ext, ".mp4", ".m4v", ".webm") {
 		err = makeVideo(r.Context(), src, tmp, id, &a, ext)
 	} else {
 		err = makeImage(src, tmp, id, &a, options)
@@ -270,7 +277,7 @@ func (l *library) openAsset(key string, a asset, kind string) (source, string, e
 			return nil, "", sql.ErrNoRows
 		}
 		file, contentType = a.Playback, "video/mp4"
-	} else if kind != "original" {
+	} else if kind != "original" && kind != "font" {
 		file = a.Preview
 		if kind == "large" && a.Large != "" {
 			file = a.Large
@@ -298,7 +305,7 @@ func (w *originalTransfer) Write(b []byte) (int, error) {
 
 func (l *library) serveAsset(w http.ResponseWriter, r *http.Request, live bool) error {
 	id, kind := r.PathValue("asset"), r.PathValue("kind")
-	if !oneOf(kind, "preview", "large", "original") && !(live && kind == "watch") {
+	if !oneOf(kind, "preview", "large", "original", "font") && !(live && kind == "watch") {
 		return sql.ErrNoRows
 	}
 	p, err := l.requestedProject(r, live)
@@ -315,6 +322,9 @@ func (l *library) serveAsset(w http.ResponseWriter, r *http.Request, live bool) 
 	}
 	if err = json.Unmarshal(data, &a); err != nil {
 		return err
+	}
+	if (kind == "font") != (a.Role == "font") {
+		return sql.ErrNoRows
 	}
 	if kind == "watch" && a.Kind != "video" {
 		return sql.ErrNoRows
@@ -422,4 +432,35 @@ func (l *library) stream(w http.ResponseWriter, r *http.Request, key, name strin
 		}
 	}
 	return archive.Close()
+}
+
+func makeFont(src, ext string, a *asset) error {
+	bad := problem{422, "font"}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	if len(data) < 48 {
+		return bad
+	}
+	switch ext {
+	case ".ttf", ".otf":
+		f, err := sfnt.Parse(data)
+		if err != nil || f.NumGlyphs() < 1 {
+			return bad
+		}
+	case ".woff", ".woff2":
+		sig := "wOFF"
+		if ext == ".woff2" {
+			sig = "wOF2"
+		}
+		if string(data[:4]) != sig || int(binary.BigEndian.Uint32(data[8:])) != len(data) || binary.BigEndian.Uint16(data[12:]) == 0 || binary.BigEndian.Uint32(data[16:]) > 32<<20 {
+			return bad
+		}
+	default:
+		return bad
+	}
+	a.Kind = "font"
+	a.MIME = "font/" + strings.TrimPrefix(ext, ".")
+	return nil
 }

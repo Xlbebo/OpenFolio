@@ -67,7 +67,7 @@ async function test(){
     const result=await data();
     const group=result.folders.find(f=>f.name==='Group');
     assert.deepEqual(result.items.filter(i=>i.folder===group.id).map(i=>i.id),['241','305']);
-    await click('.brand');
+    await click('.back');
     await click('[data-act=create]');
     await page.fill('#name','Blank');
     await click('#modal button[type=submit]');

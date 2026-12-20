@@ -4,7 +4,7 @@ const project = (() => {
   const data = JSON.parse(document.getElementById('project-data').textContent);
   const pair = text => [text,text];
   const result = {
-    id:data.id, base:data.base, preview:data.preview, style:data.style,
+    id:data.id, feedbackOff:data.feedbackOff,blocked:data.blocked, base:data.base, preview:data.preview, style:data.style,
     title:pair(data.style.subtitle),
     folders:data.folders.map(f=>({id:f.id,name:pair(f.name)})),
     photos:data.items.map(item=>({...data.assets[item.id],folder:item.folder})),
@@ -19,7 +19,10 @@ const project = (() => {
   const heading = document.getElementById('project-name');
   const caption = document.getElementById('caption');
   const credit = document.getElementById('credit');
+  let loadedFont;
   const fonts = {
+    rubik:'Rubik, sans-serif',
+    fraunces:'Fraunces, Georgia, serif',
     swiss:'"Helvetica Neue", Arial, sans-serif',
     humanist:'"Trebuchet MS", "Gill Sans", sans-serif',
     serif:'Georgia, "Times New Roman", serif',
@@ -33,13 +36,22 @@ const project = (() => {
     const luminance = [r,g,b].reduce((sum,c,i)=>sum+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0);
     doc.classList.add('managed');
     doc.style.setProperty('--paper',color);
-    doc.style.setProperty('--ink',luminance>.18?'#131416':'#fafafa');
+    doc.style.setProperty('--ink',luminance>.18?'#0f0e0d':'#f7f4f0');
     doc.style.setProperty('--dim',style.shade/100);
     doc.style.setProperty('--focus-y',style.focus+'%');
     doc.style.setProperty('--scale',style.scale/100);
     doc.style.setProperty('--gap',style.gap+'px');
     doc.style.setProperty('--pill',({round:60,soft:14,square:2})[style.buttons]+'px');
-    doc.style.setProperty('--face',fonts[style.font]);
+    const custom=style.font==='custom' && assets[style.fontId];
+    if (custom && custom.id!==loadedFont?.id) {
+      if(loadedFont)document.fonts.delete(loadedFont.face);
+      const face=new FontFace('GalleryFont', 'url("'+custom.src+'")');
+      document.fonts.add(face);
+      face.load().catch(()=>document.fonts.delete(face));
+      loadedFont={face,id:custom.id};
+    }
+    doc.style.setProperty('--face',custom?'GalleryFont, Rubik, sans-serif':fonts[style.font]||fonts.rubik);
+    hero.hidden=!!style.hideCover;
     doc.dataset.coverHeight=style.height;
     document.querySelector('[name=theme-color]').content=color;
     const cover=assets[style.cover];
@@ -68,7 +80,7 @@ const project = (() => {
         hero.prepend(node);
       }
     }
-    const showLogo=style.mode==='logo' && !!mark;
+    const showLogo=!style.hideHeading && style.mode==='logo' && !!mark;
     logo.hidden=markFrame.hidden=!showLogo;
     hero.classList.toggle('no-cover',!cover);
     if (showLogo) {
@@ -81,13 +93,13 @@ const project = (() => {
       markFrame.style.setProperty('--rotated-h',y+x*ratio);
       logo.style.rotate=angle+'deg';
     }
-    heading.hidden=showLogo;
+    heading.hidden=showLogo || !!style.hideHeading;
     if (showLogo && logo.getAttribute('src')!==mark.large) logo.src=mark.large;
     logo.alt=heading.textContent=style.title || data.name;
-    document.title=logo.alt + (style.subtitle?' — '+style.subtitle:'');
+    document.title=logo.alt + (!style.hideCaption&&style.subtitle?' — '+style.subtitle:'');
     caption.textContent=style.subtitle;
-    caption.hidden=!style.subtitle;
-    credit.hidden=!/^https?:\/\//i.test(style.website);
+    caption.hidden=!!style.hideCaption || !style.subtitle;
+    credit.hidden=!!style.hideAuthor || !/^https?:\/\//i.test(style.website);
     if (!credit.hidden) {
       credit.textContent=(style.author || style.website.replace(/^https?:\/\//,'').split('/')[0]);
       credit.href=style.website;
@@ -98,11 +110,11 @@ const project = (() => {
   appearance(data.style,data.assets);
   if (data.preview && parent!==window) {
     window.addEventListener('message', e=>{
-      if (e.source!==parent || e.origin!==location.origin || e.data?.type!=='polka.style') return;
+      if (e.source!==parent || e.origin!==location.origin || e.data?.type!=='openfolio.style') return;
       const before=result.style;
       const redraw=['layout','columns','gap'].some(k=>before[k]!==e.data.style[k]);
       appearance(e.data.style, {...data.assets,...e.data.assets});
-      if (redraw) window.dispatchEvent(new CustomEvent('polka.layout'));
+      if (redraw) window.dispatchEvent(new CustomEvent('openfolio.layout'));
     });
   }
   return result;

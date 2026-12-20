@@ -45,7 +45,7 @@ async function test(){
     await page.goto(origin+'/studio/');
     await page.waitForSelector('.card');
     assert.equal(await page.locator('#top .locale').count(),0);
-    await page.click('.settings-link');
+    await page.click('.rail-storage');
     await page.waitForSelector('.capacity-ring');
     assert.equal(await edge(firstURL),840);
     const initial=await api('/api/accounts');
@@ -69,11 +69,16 @@ async function test(){
     assert.equal((await api('/api/accounts')).accounts[1].quota,12*1024**3);
     await go('server','.host-info');
     await shot('server');
+    await page.fill('[name=domain]','Photos.Example.org');
+    await page.click('.domain-help summary');
+    assert.match(await page.innerText('#proxyExample'),/photos\.example\.org \{\n\s+reverse_proxy 127\.0\.0\.1:\d+/);
     await page.selectOption('[name=workers]','1');
     await page.fill('[name=reserve]','0.25');
     await save();
     const config=(await api('/api/admin/settings')).config;
     assert.equal(config.workers,1);
+    assert.equal(config.domain,'photos.example.org');
+    assert.equal((await api('/api/session')).origin,'https://photos.example.org');
     assert.equal(config.reserve,2**28);
     await go('images','.derivative');
     await shot('images');

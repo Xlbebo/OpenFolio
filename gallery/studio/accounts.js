@@ -26,19 +26,19 @@ const identityFields=withName=>`${withName?`<label class="field">${t('Имя','N
   <label class="field">${t('Электронная почта','Email')}<input name="email" type="email" autocomplete="username" required maxlength="254" autocapitalize="off"></label>`;
 function renderLogin(setup){
   document.documentElement.lang=t('ru','en');
-  document.title=setup?t('Настройка Polka','Set up Polka'):t('Вход в Polka','Sign in to Polka');
+  document.title=setup?t('Настройка OpenFolio','Set up OpenFolio'):t('Вход в OpenFolio','Sign in to OpenFolio');
   topbar.className='auth-header';
-  topbar.innerHTML=brand()+`<button class="locale" data-act="locale">${t('EN','RU')}</button>`;
+  topbar.innerHTML=brand();
   space.className='auth';
   const label=setup?t('Создать аккаунт','Create account'):t('Войти','Sign in');
   space.innerHTML=`<div class="auth-panel"><form id="login">
-    <div class="welcome"><h1>${setup?t('Настройка Polka','Set up Polka'):t('Вход в кабинет','Sign in')}</h1>
+    <div class="welcome"><h1>${setup?t('Настройка OpenFolio','Set up OpenFolio'):t('Вход в кабинет','Sign in')}</h1>
     ${setup?`<p>${t('Создайте аккаунт администратора. В нём можно добавлять фотографов и распределять место на диске.','Create an administrator account to add photographers and manage storage limits.')}</p>`:''}</div>
     ${identityFields(setup)}
     ${secretField('password',setup?t('Пароль от 8 символов','Password, 8 characters minimum'):t('Пароль','Password'),setup?'new-password':'current-password')}
     <label class="check-line"><input name="remember" type="checkbox" checked>${t('Запомнить на 30 дней','Remember me for 30 days')}</label>
     <p class="inline-error" role="alert" hidden></p>
-    <button class="primary" type="submit">${label}</button></form></div>
+    <button class="primary" type="submit">${label}</button><button type="button" class="locale" data-act="locale">${t('English','Русский')}</button></form></div>
     <div class="auth-visual"><img src="/media/Ascent/ALTA_0241.jpg" alt=""></div>`;
   const form=$('#login');
   form.onsubmit=async e=>{

@@ -3,7 +3,7 @@
 const sum=(list,fn)=>list.reduce((total,row)=>total+fn(row),0);
 const amount=n=>n>=0?bytes(n):t('Нет данных','Unavailable');
 const number=n=>n.toLocaleString(t('ru-RU','en-US'));
-const colors={files:'#f4512c',others:'#788ca8',outside:'#303236',reserve:'#beaa8a',free:'#e6e8eb'};
+const colors={files:'#b5814e',others:'#778c84',outside:'#24211f',reserve:'#c7b9a2',free:'#ece7df'};
 
 function breakdown(data,person){
   const {free,total,reserve,accounts}=data;
@@ -15,7 +15,7 @@ function breakdown(data,person){
   const entries=person?[
     ['files',t('Этот аккаунт','This account'),own],
     ['others',t('Другие пользователи','Other users'),used-own]
-  ]:[['files',t('Материалы Polka','Polka files'),used]];
+  ]:[['files',t('Материалы OpenFolio','OpenFolio files'),used]];
   if (known) {
     entries.push(['outside',t('Система и другие данные','System and other data'),Math.max(0,total-free-used)]);
     if(reserve>0) entries.push(['reserve',t('Резерв диска','Disk reserve'),reserved]);
@@ -39,7 +39,7 @@ function volumeChart(data){
     return `<circle data-arc="${key}" cx="100" cy="100" r="88" pathLength="100" stroke="${colors[key]}" stroke-dasharray="${length} 100" stroke-dashoffset="${-start}"/>`;
   }).join('');
   const percent=known?Intl.NumberFormat(t('ru-RU','en-US'),{maximumFractionDigits:1}).format(100*(total-free)/total)+'%':'—';
-  return `<section class="disk-overview" aria-label="${t('Диск с данными Polka','Polka data volume')}">
+  return `<section class="disk-overview" aria-label="${t('Диск с данными OpenFolio','OpenFolio data volume')}">
     <div class="capacity-ring" aria-hidden="true">
       <svg viewBox="0 0 200 200">${known?arcs:'<circle cx="100" cy="100" r="88" stroke="#e6e8eb"/>'}</svg>
       <div><strong>${percent}</strong><span>${t('занято','used')}</span></div>
@@ -47,7 +47,7 @@ function volumeChart(data){
     <div class="disk-legend">
       <h2>${t('Объём диска','Disk capacity')}<span>${amount(total)}</span></h2>
       ${entries.map(row=>`<div data-legend="${row[0]}">${legendRow(row)}</div>`).join('')}
-      ${!known?`<p class="muted">${t('Система не сообщает размер диска. Доступны данные Polka.','Disk capacity is unavailable. Showing Polka usage only.')}</p>`:''}
+      ${!known?`<p class="muted">${t('Система не сообщает размер диска. Доступны данные OpenFolio.','Disk capacity is unavailable. Showing OpenFolio usage only.')}</p>`:''}
       ${known && data.reserve?`<small>${t('Свободно на диске с учётом резерва','Free on disk including reserve')} ${bytes(free)}</small>`:''}
     </div>
   </section>`;

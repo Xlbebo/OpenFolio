@@ -17,15 +17,20 @@ function renderFiles() {
   const all=t('Все материалы','All media');
   const folderButton=(key,name,count)=>`<button data-act="folder" data-folder="${esc(key)}" aria-pressed="${folder===key}">
     ${icon(key?'folder':'grid')}<span>${esc(name)}</span><small>${count}</small></button>`;
-  space.innerHTML=`<aside class="folder-panel"><div class="row-title"><h2>${t('Папки','Folders')}</h2>
+  space.innerHTML=`<aside class="folder-panel">
+    <div class="upload-actions">
+      <button data-act="upload" class="primary">${icon('upload')}${t('Загрузить файлы','Upload files')}</button>
+      <button class="import button" data-act="directory" ${attrs(t('Загрузить папку','Upload folder'))}>${icon('uploadFolder')}<span>${t('Загрузить папку','Upload folder')}</span></button>
+    </div>
+    <div class="row-title"><h2>${t('Папки','Folders')}</h2>
       ${ib('new-folder','plus',t('Новая папка','New folder'))}</div>
     <div id="folders">${folderButton('',all,draft.items.length)}${draft.folders.map(f=>folderButton(f.id,f.name,draft.items.filter(i=>i.folder===f.id).length)).join('')}</div>
     <div class="new-destination" data-drop-new>${icon('plus')}${t('Создать папку','Create folder')}</div>
-    <button class="import button" data-act="directory" ${attrs(t('Загрузить папку','Upload folder'))}>${icon('upload')}<span>${t('Загрузить папку','Upload folder')}</span></button></aside>
+    </aside>
     <section id="collection">
       <div class="row-title"><h1>${esc(group?.name || all)}</h1>
         ${group?ib('rename-folder','edit',t('Переименовать','Rename'))+ib('remove-folder','bin',t('Удалить папку','Remove folder')):''}
-        <button data-act="upload" class="primary">${icon('plus')}${t('Загрузить','Upload')}</button></div>
+        <span class="media-count">${items.length}</span></div>
       ${account.quota?`<a href="#settings/profile" class="remaining">${icon('drive')}${t('Доступно ','Available ')}${bytes(account.available)} ${t('из ','of ')}${bytes(account.quota)}</a>`:''}
       <div class="selection" id="selection" ${items.length?'':'hidden'}></div>
       ${items.length?`<div class="thumbs">${items.map(item=>{
@@ -39,7 +44,7 @@ function renderFiles() {
       }).join('')}</div>`:`<div id="dropzone"><button data-act="upload">${icon('files')}
         <strong>${t('Добавьте фотографии и видео','Add photos and videos')}</strong>
         <span>JPEG, PNG, WebP, MP4, WebM</span></button>
-        <button class="secondary" data-act="directory">${icon('folder')}${t('Загрузить папку','Upload folder')}</button></div>`}
+        </div>`}
     </section>`;
   $('#collection').scrollTop=pos;
   $('#folders').scrollLeft=scroll;
@@ -152,8 +157,18 @@ function pick(role) {
   const input=role==='directory'?$('#directory'):$('#files');
   input.value='';
   input.accept='image/jpeg,image/webp,image/png'+(role==='logo'?'':',video/mp4,video/webm,.m4v');
+  if(role==='font')input.accept='.ttf,.otf,.woff,.woff2';
   input.multiple=['directory','media'].includes(role);
-  input.onchange=()=>upload([...input.files],role);
+  input.onchange=async()=>{
+    if(role==='font'&&input.files[0]){
+      try{
+        const file=input.files[0];
+        if(file.size>8*1024*1024)throw Error('font');
+        await new FontFace('OpenFolioTest',await file.arrayBuffer()).load();
+      }catch{notify(message('font'));return;}
+    }
+    upload([...input.files],role);
+  };
   input.click();
 }
 function sendFile(file,role,progress) {
@@ -212,8 +227,10 @@ async function upload(files,role,destination=folder) {
         }
         draft.items.push({id:asset.id,folder:target});
       } else {
-        draft.style[role]=asset.id;
-        if (role==='logo') {draft.style.mode='logo';draft.style.rotation=0;}
+        if(role==='font'){draft.style.fontId=asset.id;draft.style.font='custom';}
+        else draft.style[role]=asset.id;
+        if (role==='cover') draft.style.hideCover=false;
+        if (role==='logo') {draft.style.mode='logo';draft.style.rotation=0;draft.style.hideHeading=false;}
       }
       changed();
       if ((i+1)%10===0) {
@@ -223,7 +240,7 @@ async function upload(files,role,destination=folder) {
     }
     await flush();
     const session=await api('/api/session');
-    if (session.account?.id===account.id) account={...session.account,available:session.available};
+    if (session.account?.id===account.id) Object.assign(account,session.account,{available:session.available,disk:session.disk});
   } catch(e) {report(e);}
   finally {
     busy=false;

@@ -5,9 +5,9 @@ function sendStyle() {
   if (!view) return;
   const {style,assets,name}=draft;
   const extra={};
-  for (const id of [style.cover,style.logo]) if (id) extra[id]=assets[id];
+  for (const id of [style.cover,style.logo,style.fontId]) if (id) extra[id]=assets[id];
   updateSlots(view.document);
-  view.postMessage({type:'polka.style',style:{...style,title:style.title || name},assets:extra},location.origin);
+  view.postMessage({type:'openfolio.style',style:{...style,title:style.title || name},assets:extra},location.origin);
 }
 
 // These targets exist only inside the studio frame, never at the shared URL.
@@ -33,7 +33,7 @@ function updateSlots(doc) {
     }
   }
   const {cover,logo,mode}=draft.style;
-  const showLogo=!logo && (!cover || mode==='logo');
+  const showLogo=!draft.style.hideHeading && !logo && (!cover || mode==='logo');
   const slots=hero.querySelector('.edit-slots');
   slots.hidden=!!cover && !showLogo;
   slots.querySelector('[data-slot=cover]').hidden=!!cover;
@@ -122,20 +122,38 @@ function renderInspector() {
   const open=id=>panel.children.length?opened.has(id):['cover','identity','grid'].includes(id);
   const style=draft.style, cover=draft.assets[style.cover], logo=draft.assets[style.logo];
   const sizes=[['short',t('Низкая','Short')],['normal',t('Средняя','Medium')],['tall',t('Высокая','Tall')]];
-  const palette=['#ffffff','#f4f1eb','#e5e9ec','#313438','#121212'];
-  const fonts=[['swiss','Helvetica Neue'],['humanist','Trebuchet MS'],['serif','Georgia'],['mono','Menlo']];
+  const palette=['#ffffff','#f7f4f0','#d3c7b7','#8d9788','#383634','#0f0e0d'];
+  const toggle=(key,label)=>`<label class="option">${label}<input type="checkbox" role="switch" data-toggle="${key}" ${style[key]?'':'checked'}></label>`;
+  const custom=draft.assets[style.fontId];
+  const fonts=[['rubik','Rubik'],['fraunces','Fraunces']];
+  if(custom)fonts.push(['custom',esc(custom.file)]);
   panel.innerHTML=
+    section('grid',t('Основное','Essentials'),`
+      <div class="setting"><span>${t('Язык галереи','Gallery language')}</span>${segments('language',[['ru','Русский'],['en','English']],t('Язык галереи','Gallery language'))}</div>
+      ${segments('layout',[['mosaic',icon('mosaic')+t('Мозаика','Mosaic')],['tiles',icon('grid')+t('Сетка','Grid')]],t('Раскладка','Layout'))}
+      ${slider('columns',t('Столбцы','Columns'),2,6)}
+      ${slider('gap',t('Интервал','Spacing'),0,24,' px')}`,open('grid'))+
+    section('theme',t('Стиль страницы','Page style'),`
+      <div class="setting"><span>${t('Шрифт','Typeface')}</span></div>
+      <div class="type-picker">${segments('font',fonts,t('Шрифт','Typeface'))}${ib('font','plus',t('Загрузить шрифт','Upload font'))}</div>
+      <div class="setting"><span>${t('Фон','Background')}</span>
+        <div class="color-value"><input type="color" data-style="background" value="${style.background}" ${attrs(t('Выбрать цвет','Choose color'))}>
+        <input id="hex" maxlength="7" spellcheck="false" aria-label="HEX" value="${style.background}"></div></div>
+      <div class="palette">${palette.map(c=>`<button data-act="color" data-color="${c}" ${attrs(c)} style="background:${c}" aria-pressed="${style.background===c}"></button>`).join('')}</div>
+      <div class="setting"><span>${t('Кнопки','Buttons')}</span>${segments('buttons',[['square',t('Прямые','Square')],['soft',t('Мягкие','Soft')],['round',t('Круглые','Round')]],t('Форма кнопок','Button shape'))}</div>`,open('theme'))+
     section('cover',t('Обложка','Cover'),`
-      <div class="cover-field"><button class="cover-pick ${cover?'':'placeholder'}" data-act="cover">
+      ${toggle("hideCover",t("Показывать панораму","Show panorama"))}
+      <div class="settings-group" ${style.hideCover?"hidden":""}><div class="cover-field"><button class="cover-pick ${cover?'':'placeholder'}" data-act="cover">
        ${cover?`<img src="${cover.src}" alt="" style="object-position:50% ${style.focus}%">`:''}
        <span>${icon(cover?'swap':'plus')}${cover?t('Заменить','Replace'):t('Выбрать обложку','Choose cover')}</span>
       </button>
       ${cover?ib('no-cover','close',t('Убрать обложку','Remove cover')):''}</div>
       <div class="setting"><span>${t('Высота','Height')}</span>${segments('height',sizes,t('Высота обложки','Cover height'))}</div>
       ${slider('shade',t('Затемнение','Shade'),0,85,'%')}
-      ${slider('focus',t('Позиция по вертикали','Vertical position'),0,100,'%')}`,open('cover'))+
+      ${slider('focus',t('Позиция по вертикали','Vertical position'),0,100,'%')}</div>`,open('cover'))+
     section('identity',t('Заголовок','Heading'),`
-      ${segments('mode',[['title',t('Текст','Text')],['logo',t('Логотип','Logo')]],t('Тип заголовка','Heading type'))}
+      ${toggle('hideHeading',t('Показывать заголовок','Show heading'))}
+      <div class="settings-group" ${style.hideHeading?'hidden':''}>${segments('mode',[['title',t('Текст','Text')],['logo',t('Логотип','Logo')]],t('Тип заголовка','Heading type'))}
       ${style.mode==='logo'?(logo?`<div class="logo-row">
           <button data-act="logo" class="logo-pick" ${attrs(t('Заменить логотип','Replace logo'))}><img src="${logo.src}" alt=""></button>
           <button data-act="logo" class="subtle">${t('Заменить','Replace')}</button>
@@ -143,23 +161,12 @@ function renderInspector() {
           ${ib('no-logo','bin',t('Убрать логотип','Remove logo'))}</div>
           ${slider('rotation',t('Поворот','Rotation'),-180,180,'°')}`:
           `<button class="placeholder logo-empty" data-act="logo">${icon('plus')}${t('Загрузить логотип','Upload logo')}</button>`):field('title',t('Название','Title'),draft.name)}
-      ${slider('scale',t('Размер','Size'),50,150,'%')}
-      ${field('subtitle',t('Подпись','Caption'),t('Короткое описание','Short description'))}`,open('identity'))+
-    section('grid',t('Галерея','Gallery'),`
-      ${segments('layout',[['mosaic',icon('mosaic')+t('Мозаика','Mosaic')],['tiles',icon('grid')+t('Сетка','Grid')]],t('Раскладка','Layout'))}
-      ${slider('columns',t('Столбцы','Columns'),2,6)}
-      ${slider('gap',t('Интервал','Spacing'),0,24,' px')}`,open('grid'))+
-    section('theme',t('Стиль страницы','Page style'),`
-      <label class="field">${t('Шрифт','Typeface')}<select data-style="font">${fonts.map(([v,label])=>`<option value="${v}" ${style.font===v?'selected':''}>${label}</option>`).join('')}</select></label>
-      <div class="setting"><span>${t('Фон','Background')}</span>
-        <div class="palette">${palette.map(c=>`<button data-act="color" data-color="${c}" ${attrs(c)} style="background:${c}" aria-pressed="${style.background===c}"></button>`).join('')}
-        <input type="color" data-style="background" value="${style.background}" ${attrs(t('Другой цвет','Custom color'))}></div>
-      </div>
-      <div class="setting"><span>${t('Кнопки','Buttons')}</span>${segments('buttons',[['square',t('Прямые','Square')],['soft',t('Мягкие','Soft')],['round',t('Круглые','Round')]],t('Форма кнопок','Button shape'))}</div>
-      <div class="setting"><span>${t('Язык галереи','Gallery language')}</span>${segments('language',[['ru','Русский'],['en','English']],t('Язык галереи','Gallery language'))}</div>`,open('theme'))+
-    section('author',t('Автор','Author'),field('author',t('Текст ссылки','Link label'))+
+      ${slider('scale',t('Размер','Size'),50,150,'%')}</div>
+      ${toggle('hideCaption',t('Подпись','Caption'))}
+      <div ${style.hideCaption?'hidden':''}>${field('subtitle',t('Подпись','Caption'),t('Короткое описание','Short description'))}</div>`,open('identity'))+
+    section('author',t('Автор','Author'),toggle('hideAuthor',t('Ссылка на автора','Author link'))+`<div class="settings-group" ${style.hideAuthor?'hidden':''}>`+field('author',t('Текст ссылки','Link label'))+
       field('website',t('Сайт фотографа','Photographer website'),'https://')+
-      `<p class="muted">${t('Ссылка появится в конце галереи. Оставьте адрес пустым, чтобы скрыть её.','The link appears below the gallery. Leave the address blank to hide it.')}</p>`,open('author'));
+      `<p class="muted">${t('Ссылка появится в конце галереи. Оставьте адрес пустым, чтобы скрыть её.','The link appears below the gallery. Leave the address blank to hide it.')}</p></div>`,open('author'));
   panel.scrollTop=scroll;
   rotateThumbnail(style.rotation);
   panel.oninput=e=>{
@@ -177,6 +184,17 @@ function renderInspector() {
   };
   panel.onchange=e=>{
     const input=e.target;
+    if(input.dataset.toggle){
+      applyStyle(input.dataset.toggle,!input.checked);
+      renderInspector();
+      return;
+    }
+    if(input.id==='hex'){
+      const color='#'+input.value.trim().replace(/^#/,'').toLowerCase();
+      if(/^#[a-f0-9]{6}$/.test(color))applyStyle('background',color);
+      syncPalette(draft.style.background);
+      return;
+    }
     if (input.dataset.style!=='website') return;
     let value=input.value.trim();
     if (value && !/^https?:\/\//i.test(value)) value='https://'+value;
@@ -199,7 +217,7 @@ function rotateThumbnail(value) {
 }
 function syncPalette(color) {
   document.querySelectorAll('[data-color]').forEach(el=>el.setAttribute('aria-pressed',String(color===el.dataset.color)));
-  $('[data-style=background]').value=color;
+  $('[data-style=background]').value=$('#hex').value=color;
 }
 function applyStyle(key,value) {
   if (draft.style[key]===value) return;
@@ -208,6 +226,7 @@ function applyStyle(key,value) {
   sendStyle();
 }
 function setCover(id) {
+  if(id&&draft.style.hideCover)applyStyle('hideCover',false);
   applyStyle('cover',id);
   if (tab==='design') renderInspector();
   else renderFiles();
@@ -230,6 +249,7 @@ Object.assign(actions,{
   'reset-slider':button=>setSlider(button.dataset.key,sliderDefaults[button.dataset.key]),
   rotate:()=>setSlider('rotation',draft.style.rotation>90?draft.style.rotation-270:draft.style.rotation+90),
   'no-cover':()=>setCover(''),
+  font:()=>pick('font'),
   logo:()=>pick('logo'),
   'no-logo':()=>{
     draft.style.logo='';
